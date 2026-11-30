@@ -620,13 +620,8 @@ fun MergeItemsDialog(
     onConfirmMerge: (survivorId: String, mergedId: String, preferredName: String) -> Unit
 ) {
     var selectedTargetItem by remember { mutableStateOf<InventoryItem?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
 
     var preferredNameOption by remember { mutableStateOf(sourceItem.displayName) }
-
-    val filteredTargets = availableItems.filter {
-        searchQuery.isBlank() || it.displayName.contains(searchQuery, ignoreCase = true)
-    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -638,27 +633,19 @@ fun MergeItemsDialog(
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search items to merge...") },
-                    singleLine = true
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                EnumDropdownSelector(
+                fun described(item: InventoryItem) =
+                    com.example.chatgpt_mealplanner.core.util.formatQuantityAndUnit(item.quantity, item.quantityUnit)
+                com.example.chatgpt_mealplanner.feature.common.SearchableSelectField(
                     label = "Merge with",
-                    options = filteredTargets.toTypedArray<InventoryItem?>(),
-                    selectedOption = selectedTargetItem,
-                    onOptionSelected = {
+                    selectedText = selectedTargetItem?.let { item -> described(item).let { if (it.isEmpty()) item.displayName else "${item.displayName} ($it)" } } ?: "Choose an item",
+                    options = availableItems.sortedBy { it.displayName.lowercase() }.map {
+                        com.example.chatgpt_mealplanner.feature.common.PickerOption(it, it.displayName, described(it), it.canonicalName)
+                    },
+                    onPick = {
                         selectedTargetItem = it
                         preferredNameOption = sourceItem.displayName
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    optionLabel = { item ->
-                        item?.let { "${it.displayName} (${it.quantity ?: 0.0} ${it.quantityUnit?.name ?: ""})".replace(" )", ")") }
-                            ?: "Choose an item"
-                    }
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 selectedTargetItem?.let { target ->
