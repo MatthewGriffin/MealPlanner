@@ -78,7 +78,9 @@ fun MealHistoryScreen(
                             Text(
                                 text = meal.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                // A long title wraps within its own space instead of squeezing the status.
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
                             Text(
                                 text = meal.status.name,

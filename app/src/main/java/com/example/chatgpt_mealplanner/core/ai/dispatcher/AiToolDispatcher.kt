@@ -1066,7 +1066,7 @@ class AiToolDispatcher @Inject constructor(
         if (url.isNullOrBlank()) return DomainResult.Failure(DomainError.TransactionFailed("url is needed."))
         return source.fetch(url).fold(
             onSuccess = { DomainResult.Success(AiToolPayload.TextPayload(it)) },
-            onFailure = { DomainResult.Failure(DomainError.TransactionFailed((it.message ?: "The page couldn't be fetched.") + " Ask the user to paste the recipe or send a photo of it instead.")) }
+            onFailure = { DomainResult.Failure(DomainError.TransactionFailed((it.message ?: "The page couldn't be fetched.") + " If the address or the user's message shows what the dish is, follow the RECIPE IDEAS rule; otherwise ask for a screenshot or the name of the dish.")) }
         )
     }
 

@@ -17,6 +17,10 @@ interface StoreOrderDao {
     @Query("SELECT * FROM shopping_sessions WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
     suspend fun getOpenSession(): ShoppingSessionEntity?
 
+    /** The shop of the most recently finished trip. */
+    @Query("SELECT storeId FROM shopping_sessions WHERE endedAt IS NOT NULL ORDER BY endedAt DESC LIMIT 1")
+    suspend fun getLastShoppedStoreId(): String?
+
     @Query("SELECT * FROM shopping_sessions WHERE id = :id LIMIT 1")
     suspend fun getSession(id: String): ShoppingSessionEntity?
 

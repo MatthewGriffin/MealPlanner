@@ -121,6 +121,28 @@ class ShoppingViewModel @Inject constructor(
             }
         }
 
+    private val mapStoreFlow = MutableStateFlow<String?>(null)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val shopMapFlow: kotlinx.coroutines.flow.Flow<OpenShopMap?> = mapStoreFlow.flatMapLatest { storeId ->
+        if (storeId == null || shoppingSessions == null) kotlinx.coroutines.flow.flowOf(null)
+        else shoppingSessions.observeOrder(storeId).map { rows ->
+            OpenShopMap(
+                storeId,
+                com.example.chatgpt_mealplanner.core.shopping.ShopMap.from(rows.map { row ->
+                    val x = row.avgX
+                    val y = row.avgY
+                    com.example.chatgpt_mealplanner.core.shopping.ShopMap.Item(
+                        name = row.displayName,
+                        key = row.itemKey,
+                        point = if (x != null && y != null && row.posSamples > 0) com.example.chatgpt_mealplanner.core.shopping.ShopPoint(x, y) else null,
+                        tickRank = row.avgRank
+                    )
+                })
+            )
+        }
+    }
+
     private val departmentOverridesFlow: kotlinx.coroutines.flow.Flow<Map<String, com.example.chatgpt_mealplanner.core.shopping.Department>> =
         shoppingSessions?.departmentOverrides?.overrides ?: kotlinx.coroutines.flow.flowOf(emptyMap())
 
@@ -145,7 +167,8 @@ class ShoppingViewModel @Inject constructor(
         activeShopFlow,
         storesFlow,
         departmentOverridesFlow,
-        pantryItemsFlow
+        pantryItemsFlow,
+        shopMapFlow
     ) { flows ->
         val listWithItems = flows[0] as ShoppingListWithItems?
         val stapleRules = flows[1] as List<StapleRule>
@@ -162,7 +185,10 @@ class ShoppingViewModel @Inject constructor(
         val departmentOverrides = flows[12] as Map<String, com.example.chatgpt_mealplanner.core.shopping.Department>
         val pantryItems = flows[13] as List<com.example.chatgpt_mealplanner.core.model.InventoryItem>
 
+        val shopMap = flows[14] as OpenShopMap?
+
         ShoppingUiState(
+            shopMap = shopMap,
             activeListWithItems = listWithItems,
             isFollower = appRoleResolver.isFollower(),
             stapleRules = stapleRules,
@@ -268,6 +294,8 @@ class ShoppingViewModel @Inject constructor(
             is ShoppingUiEvent.DeleteStapleRule -> deleteStapleRule(event.ruleId)
             is ShoppingUiEvent.StartShopping -> startShopping(event.storeId, event.learnLayout)
             ShoppingUiEvent.FinishShopping -> finishShopping()
+            is ShoppingUiEvent.ShowShopMap -> showShopMap(event.storeId)
+            ShoppingUiEvent.CloseShopMap -> mapStoreFlow.value = null
             ShoppingUiEvent.ClearUserMessage -> userMessageFlow.value = null
         }
     }
@@ -308,12 +336,25 @@ class ShoppingViewModel @Inject constructor(
         }
     }
 
+    private fun showShopMap(storeId: String?) {
+        if (storeId != null) {
+            mapStoreFlow.value = storeId
+            return
+        }
+        viewModelScope.launch {
+            val shops = uiState.value.shops.map { it.id }
+            val likely = runCatching { shoppingSessions?.likelyMapStore() }.getOrNull()
+            mapStoreFlow.value = likely?.takeIf { it in shops } ?: shops.firstOrNull()
+        }
+    }
+
     private fun finishShopping() {
         val sessions = shoppingSessions ?: return
         motionTracker?.stop()
         viewModelScope.launch {
             runCatching { sessions.finishOpenTrip() }
-            userMessageFlow.value = "Shopping finished. The order you ticked things in is remembered for next time."
+            userMessageFlow.value = if (appRoleResolver.isFollower()) "Shopping finished. The shop map updates after this phone next syncs with the main phone."
+                else "Shopping finished. Tap Shop map to see what was remembered."
         }
     }
 
