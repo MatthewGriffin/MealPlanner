@@ -89,8 +89,16 @@ fun InventoryScreen(
     onAddLowStockToShopping: ((InventoryItem) -> Unit)? = null,
     onOpenAssistant: (kitName: String) -> Unit = {},
     usage: com.example.chatgpt_mealplanner.core.quota.UsageSnapshot = com.example.chatgpt_mealplanner.core.quota.UsageSnapshot(unlimited = true),
-    onOpenPlans: (() -> Unit)? = null
+    onOpenPlans: (() -> Unit)? = null,
+    /** Opens the staple editor for an item being marked. Null (a follower) marks it straight away. */
+    onSetUpStaple: ((itemId: String) -> Unit)? = null
 ) {
+    LaunchedEffect(state.stapleSetupItemId) {
+        state.stapleSetupItemId?.let { id ->
+            onEvent(InventoryUiEvent.StapleSetupOpened)
+            onSetUpStaple?.invoke(id)
+        }
+    }
     var kitPromptName by remember { mutableStateOf<String?>(null) }
     var viewKit by remember { mutableStateOf<Pair<InventoryItem, com.example.chatgpt_mealplanner.core.database.entity.KitInstructionEntity>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -216,7 +224,10 @@ fun InventoryScreen(
                             onScanPacket = { onOpenAssistant(item.displayName) },
                             onViewInstructions = state.kitInstructionsByItem[item.id]?.let { saved -> { viewKit = item to saved } },
                             onItemClick = { onEvent(InventoryUiEvent.SelectItemForEdit(item)) },
-                            onToggleStaple = { onEvent(InventoryUiEvent.ToggleStaple(item.id)) },
+                            onToggleStaple = {
+                                if (!item.staple && onSetUpStaple != null) onSetUpStaple(item.id)
+                                else onEvent(InventoryUiEvent.ToggleStaple(item.id))
+                            },
                             onMarkAsOut = { onEvent(InventoryUiEvent.MarkAsOut(item.id)) },
                             onCorrection = { correctionItem = item },
                             onMergeRequested = { mergeSourceItem = item },
@@ -238,7 +249,9 @@ fun InventoryScreen(
             item = null,
             onDismiss = { showAddDialog = false },
             onSave = { newItem ->
-                onEvent(InventoryUiEvent.AddItemRequested(newItem))
+                // A new staple is saved unmarked: it is marked when its rule is saved in the editor.
+                val setUp = newItem.staple && onSetUpStaple != null
+                onEvent(InventoryUiEvent.AddItemRequested(if (setUp) newItem.copy(staple = false) else newItem, setUp))
                 if (newItem.category == FoodCategory.KITS_MIXES) kitPromptName = newItem.displayName
                 showAddDialog = false
             },
@@ -251,7 +264,9 @@ fun InventoryScreen(
             item = itemToEdit,
             onDismiss = { onEvent(InventoryUiEvent.SelectItemForEdit(null)) },
             onSave = { updatedItem ->
-                onEvent(InventoryUiEvent.UpdateItemRequested(updatedItem))
+                val wasStaple = state.rawItems.firstOrNull { it.id == updatedItem.id }?.staple == true
+                val setUp = updatedItem.staple && !wasStaple && onSetUpStaple != null
+                onEvent(InventoryUiEvent.UpdateItemRequested(if (setUp) updatedItem.copy(staple = false) else updatedItem, setUp))
                 if (updatedItem.category == FoodCategory.KITS_MIXES && itemToEdit.category != FoodCategory.KITS_MIXES) {
                     kitPromptName = updatedItem.displayName
                 }

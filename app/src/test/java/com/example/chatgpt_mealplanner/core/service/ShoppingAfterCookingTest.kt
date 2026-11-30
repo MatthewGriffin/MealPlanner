@@ -56,6 +56,27 @@ class ShoppingAfterCookingTest {
         assertEquals(0, regenerated.items.size)
     }
 
+    @Test
+    fun aStapleTypedByNameCountsPantryItemsOfThatName() = runTest {
+        val rule = com.example.chatgpt_mealplanner.core.util.StapleSetup.newByName().rule.copy(
+            displayName = "Chicken breast", mode = com.example.chatgpt_mealplanner.core.model.StapleRuleMode.QUANTITY,
+            thresholdQuantity = 200.0, thresholdUnit = QuantityUnit.GRAM, targetQuantity = 600.0, targetUnit = QuantityUnit.GRAM
+        )
+        stapleRuleDao.insertOrUpdateStapleRule(
+            com.example.chatgpt_mealplanner.core.database.entity.StapleRuleEntity(
+                id = rule.id, canonicalIngredientId = rule.canonicalIngredientId, displayName = rule.displayName, enabled = true,
+                archivedByMerge = false, mode = rule.mode, thresholdQuantity = 200.0, thresholdUnit = QuantityUnit.GRAM,
+                targetQuantity = 600.0, targetUnit = QuantityUnit.GRAM, thresholdPackCount = null, targetPackCount = null,
+                preferredStorageLocation = null, notes = null, createdAt = 1L, updatedAt = 1L
+            )
+        )
+        suspend fun needed() = (shopping.calculateShoppingRequirements(null, null) as DomainResult.Success).value
+
+        assertEquals(600.0, needed().single().item.suggestedPurchaseQuantity!!, 0.001)
+        inventoryDao.insertItem(stock(500.0))
+        assertTrue("stock of that name counts: ${needed()}", needed().isEmpty())
+    }
+
     private fun stock(qty: Double) = InventoryItemEntity(
         id = "lot", barcode = null, canonicalIngredientId = null, canonicalName = "chicken breast",
         displayName = "Chicken breast", brand = null, category = FoodCategory.FRIDGE,

@@ -250,6 +250,7 @@ class MainActivity : ComponentActivity() {
                     currentScreen = screen
                 }
                 var lowStockItemToAdd by remember { mutableStateOf<com.example.chatgpt_mealplanner.core.model.InventoryItem?>(null) }
+                var stapleToSetUp by remember { mutableStateOf<String?>(null) }
                 var pendingRecipeDate by remember { mutableStateOf<String?>(null) }
                 var mealChangeRequestForAi by remember { mutableStateOf<com.example.chatgpt_mealplanner.core.database.entity.MealChangeRequestEntity?>(null) }
                 val isFollower = remember { appRoleResolver.isFollower() }
@@ -437,6 +438,10 @@ class MainActivity : ComponentActivity() {
                                 usage = inventoryUsage,
                                 onOpenPlans = { openFromTopBar(Screen.SUBSCRIPTION) },
                                 modifier = Modifier.padding(innerPadding),
+                                onSetUpStaple = if (isFollower) null else { itemId ->
+                                    stapleToSetUp = itemId
+                                    currentScreen = Screen.SHOPPING
+                                },
                                 onAddLowStockToShopping = if (isFollower) null else { item ->
                                     lowStockItemToAdd = item
                                     currentScreen = Screen.SHOPPING
@@ -472,6 +477,12 @@ class MainActivity : ComponentActivity() {
 
                         Screen.SHOPPING -> {
                             val shoppingViewModel: ShoppingViewModel = hiltViewModel()
+                            LaunchedEffect(stapleToSetUp, shoppingViewModel) {
+                                stapleToSetUp?.let { itemId ->
+                                    shoppingViewModel.onEvent(com.example.chatgpt_mealplanner.feature.shopping.ShoppingUiEvent.SetUpStapleForItem(itemId))
+                                    stapleToSetUp = null
+                                }
+                            }
                             LaunchedEffect(lowStockItemToAdd, shoppingViewModel) {
                                 lowStockItemToAdd?.let { item ->
                                     shoppingViewModel.onEvent(com.example.chatgpt_mealplanner.feature.shopping.ShoppingUiEvent.RequestLowStockShortcut(item))
