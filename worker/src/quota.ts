@@ -123,8 +123,7 @@ export type Admission =
  */
 export function reserve(state: QuotaState, today: string, micros: number, id: string, nowMs: number): Admission {
   if (!canUse(state, today)) {
-    const running = state.holds.filter((h) => nowMs - h.at < HOLD_LIVE_MS).reduce((sum, h) => sum + h.micros, 0);
-    return { ok: false, reason: spentNow(state, today) - running < limitFor(state.tier) ? "busy" : "used" };
+    return { ok: false, reason: spentNow(state, today) - runningNow(state, today, nowMs) < limitFor(state.tier) ? "busy" : "used" };
   }
   const next = record(state, today, micros);
   return {
@@ -156,9 +155,16 @@ export interface Snapshot {
   resetsOn: string | null;
 }
 
-export function snapshot(state: QuotaState, today: string): Snapshot {
+/** What is set aside for requests still running (not the lost ones), which is not yet really spent. */
+export function runningNow(state: QuotaState, today: string, nowMs: number): number {
+  if (!activePeriodStart(state, today)) return 0;
+  return state.holds.filter((h) => nowMs - h.at < HOLD_LIVE_MS).reduce((sum, h) => sum + h.micros, 0);
+}
+
+/** What the app is shown: settled spending only, so a request still running doesn't make the allowance look used up. */
+export function snapshot(state: QuotaState, today: string, nowMs: number = Date.now()): Snapshot {
   const limit = limitFor(state.tier);
-  const spent = spentNow(state, today);
+  const spent = spentNow(state, today) - runningNow(state, today, nowMs);
   const start = activePeriodStart(state, today);
   return {
     tier: state.tier,

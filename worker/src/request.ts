@@ -34,16 +34,7 @@ function cacheControl(value: unknown): Json {
   return { cache_control: { type: "ephemeral" } };
 }
 
-const BLOCK_FIELDS: Record<string, string[]> = {
-  text: ["type", "text"],
-  image: ["type", "source"],
-  tool_use: ["type", "id", "name", "input", "caller"],
-  tool_result: ["type", "tool_use_id", "content", "is_error"],
-  thinking: ["type", "thinking", "signature"],
-  redacted_thinking: ["type", "data"],
-  server_tool_use: ["type", "id", "name", "input", "caller"],
-  web_search_tool_result: ["type", "tool_use_id", "content", "caller"],
-};
+const BLOCK_TYPES = ["text", "image", "tool_use", "tool_result", "thinking", "redacted_thinking", "server_tool_use", "web_search_tool_result"];
 
 interface Found {
   images: number;
@@ -51,13 +42,16 @@ interface Found {
   imageChars: number;
 }
 
-function block(value: unknown, found: Found, allowed: string[] = Object.keys(BLOCK_FIELDS)): Json {
+/**
+ * A content block's cost follows from its type, its caching and where its picture comes from, so those are checked and the
+ * rest is left as it is: Claude's own blocks have to go back exactly as they came, or it rejects the next step.
+ */
+function block(value: unknown, found: Found, allowed: string[] = BLOCK_TYPES): Json {
   if (!isObject(value) || typeof value.type !== "string" || !allowed.includes(value.type)) {
     throw new BadRequest("That kind of content is not available.");
   }
-  const out: Json = { ...pick(value, BLOCK_FIELDS[value.type]), ...cacheControl(value.cache_control) };
-  // Claude's own turn is sent back as it came, citations included.
-  if (value.type === "text" && value.citations !== undefined && value.citations !== null) out.citations = value.citations;
+  const { cache_control, ...rest } = value;
+  const out: Json = { ...rest, ...cacheControl(cache_control) };
   if (value.type === "image") {
     const source = value.source;
     // A picture fetched from a link or a file could be any size, so it has to be in the request.

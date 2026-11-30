@@ -137,6 +137,20 @@ describe("spending limits with requests sent together", () => {
     }
   });
 
+  it("never shows money set aside for running requests as used", async () => {
+    const env = setup();
+    claude(ok);
+    const replies = await Promise.all(Array.from({ length: 12 }, () => send(env)));
+    const left = (r: Response) => Number(r.headers.get("x-pp-percent-left"));
+    // Turned away as busy while nothing had finished: nothing is really used yet.
+    const busy = replies.filter((r) => r.status === 429);
+    expect(busy.length).toBeGreaterThan(0);
+    expect(busy.every((r) => left(r) === 100)).toBe(true);
+    // Each finished reply shows only the finished ones (1,500 each), however many were still running.
+    const done = replies.filter((r) => r.status === 200).map(left).sort((a, b) => b - a);
+    expect(done).toEqual(done.map((_, n) => Math.floor(((FREE_LIMIT - 1_500 * (n + 1)) * 100) / FREE_LIMIT)));
+  });
+
   it("doesn't pass the app's beta header on", async () => {
     const calls = claude(ok);
     await send(setup(), "u1", { "anthropic-beta": "anything", "anthropic-version": "2026-10-21" });
