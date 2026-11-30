@@ -26,9 +26,16 @@ object PlanRequestParser {
     )
     private val ALL_MEALS = Regex("\\b(all (my |the )?meals|every meal|meals a day|meals per day|three meals)\\b")
 
+    /** "weekly", "a week's plan", "a weeks plan", "my whole week": all mean seven days. "Last week" doesn't. */
+    private val A_WEEK = Regex("\\b(weekly|week['\u2019]?s|(a|my|our|the|whole|full|entire)( whole| full| entire)? week|week of|(7|seven)[ -]days?)\\b")
+    private val MEALS_FOR_A_WEEK = Regex("\\b(make|give|do|sort|suggest|create|need|want)\\b.*\\b(breakfasts|lunches|dinners|meals) for (the|this|next|a) (whole )?week\\b")
+    /** Asking about or changing a plan that exists isn't asking for a new one. */
+    private val ABOUT_A_PLAN = Regex("^\\s*(what|show|when|which|why|did|does|is|are|delete|remove|clear|cancel|add|how much)\\b")
+
     fun parse(message: String, today: LocalDate = LocalDate.now()): List<PlanSlot>? {
         val text = message.lowercase()
-        if (!Regex("\\bplan\\b").containsMatchIn(text)) return null
+        if (ABOUT_A_PLAN.containsMatchIn(text)) return null
+        if (!Regex("\\b(plan|meal ?plan)\\b").containsMatchIn(text) && !MEALS_FOR_A_WEEK.containsMatchIn(text)) return null
 
         val count = COUNT.find(text)
         val countNumber = count?.let { it.groupValues[1].toIntOrNull() ?: NUMBER_WORDS[it.groupValues[1]] }
@@ -45,7 +52,7 @@ object PlanRequestParser {
                 daysFrom(today, 8 - today.dayOfWeek.value)
             "weekend" in text -> daysFrom(today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY)), 2)
             countIsDays && countNumber != null -> daysFrom(today, countNumber)
-            Regex("\\b(a|the|for the|whole) week\\b").containsMatchIn(text) -> daysFrom(today, 7)
+            countNumber == null && A_WEEK.containsMatchIn(text) -> daysFrom(today, 7)
             countNumber != null -> daysFrom(today, countNumber)
             else -> return null
         }

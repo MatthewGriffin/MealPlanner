@@ -33,8 +33,13 @@ data class ShoppingUiState(
     val departmentOverrides: Map<String, com.example.chatgpt_mealplanner.core.shopping.Department> = emptyMap(),
     /** The pantry, for pointing a list line at the item the household already has under another name. */
     val pantryItems: List<InventoryItem> = emptyList(),
-    val motion: MotionOptions = MotionOptions()
+    val motion: MotionOptions = MotionOptions(),
+    /** Set while the shop map is open. */
+    val shopMap: OpenShopMap? = null
 )
+
+/** The shop whose map is showing; [map] is null while it loads. */
+data class OpenShopMap(val storeId: String, val map: com.example.chatgpt_mealplanner.core.shopping.ShopMap?)
 
 /** Whether this phone can learn a shop's layout from its motion sensors, and whether the household has switched that on. */
 data class MotionOptions(val available: Boolean = false, val enabled: Boolean = false, val hasPermission: Boolean = false)
@@ -65,5 +70,7 @@ sealed interface ShoppingUiEvent {
     data class DeleteStapleRule(val ruleId: String) : ShoppingUiEvent
     data class StartShopping(val storeId: String, val learnLayout: Boolean? = null) : ShoppingUiEvent
     object FinishShopping : ShoppingUiEvent
+    data class ShowShopMap(val storeId: String) : ShoppingUiEvent
+    object CloseShopMap : ShoppingUiEvent
     object ClearUserMessage : ShoppingUiEvent
 }

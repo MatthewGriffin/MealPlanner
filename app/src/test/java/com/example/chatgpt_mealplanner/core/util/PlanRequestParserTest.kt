@@ -41,4 +41,19 @@ class PlanRequestParserTest {
         assertNull(PlanRequestParser.parse("what's for dinner", friday))
         assertNull(PlanRequestParser.parse("plan 1 dinner", friday))
     }
+
+    @Test fun otherWaysOfAskingForAWeekStartTheSameStepByStepPlan() {
+        listOf(
+            "make a weeks plan", "can you make me a week's meal plan", "make a weekly meal plan", "do me a weekly plan",
+            "plan my week", "meal plan for the whole week", "I want a 7 day meal plan", "plan a week of dinners",
+            "can you do dinners for the week"
+        ).forEach { assertEquals(it, 7, PlanRequestParser.parse(it, friday)?.size) }
+    }
+
+    @Test fun askingAboutAPlanOrAPastWeekDoesNotStartOne() {
+        listOf(
+            "what's on my weekly plan", "show me the plan for the week", "clear my weekly plan", "add milk for the weekly plan",
+            "what dinners did I have last week", "plan something like we had last week for tonight"
+        ).forEach { assertNull(it, PlanRequestParser.parse(it, friday)) }
+    }
 }

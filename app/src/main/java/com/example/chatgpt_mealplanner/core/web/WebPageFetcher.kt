@@ -24,6 +24,8 @@ class WebPageFetcher @Inject constructor(private val client: OkHttpClient) : Web
             if (!isSafeToFetch(parsed)) {
                 return@withContext Result.failure(IllegalArgumentException("That address can't be fetched."))
             }
+            // Reddit shows apps nothing but its name, so it isn't fetched; the address itself usually carries the post's title.
+            if (RedditLink.isReddit(parsed.host)) return@withContext Result.success(RedditLink.describe(parsed))
             when (VideoPageExtractor.kindOf(parsed.host)) {
                 VideoPageExtractor.Kind.YOUTUBE -> return@withContext fetchYouTube(parsed)
                 VideoPageExtractor.Kind.TIKTOK -> return@withContext fetchTikTok(parsed)
@@ -85,7 +87,7 @@ class WebPageFetcher @Inject constructor(private val client: OkHttpClient) : Web
     }
 
     private fun withNoRecipeNote(text: String, hasRecipe: Boolean): String =
-        if (hasRecipe) text else text + "\n\nNOTE: the page has little or no recipe text. Do not invent a recipe: tell the user the video doesn't describe the recipe and ask them to paste the ingredients or send screenshots of it."
+        if (hasRecipe) text else text + "\n\nNOTE: the page has little or no recipe text. Don't present anything as the creator's recipe. If the title or caption shows what the dish is, follow the RECIPE IDEAS rule; if not, ask what the dish is."
 
     internal companion object {
         const val BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"

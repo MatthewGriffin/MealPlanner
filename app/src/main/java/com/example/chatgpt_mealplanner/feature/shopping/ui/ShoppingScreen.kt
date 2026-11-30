@@ -108,6 +108,16 @@ fun ShoppingScreen(
         )
     }
 
+    uiState.shopMap?.let { open ->
+        ShopMapDialog(
+            shops = uiState.shops,
+            selectedShopId = open.storeId,
+            map = open.map,
+            onSelectShop = { onEvent(ShoppingUiEvent.ShowShopMap(it)) },
+            onDismiss = { onEvent(ShoppingUiEvent.CloseShopMap) }
+        )
+    }
+
     if (showStartShopping) {
         StartShoppingDialog(
             shops = uiState.shops,
@@ -209,6 +219,9 @@ fun ShoppingScreen(
                         ) {
                             if (shop == null) {
                                 TextButton(onClick = { showStartShopping = true }) { Text("Start shopping") }
+                                if (uiState.shops.isNotEmpty()) {
+                                    TextButton(onClick = { onEvent(ShoppingUiEvent.ShowShopMap(uiState.shops.first().id)) }) { Text("Shop map") }
+                                }
                             } else {
                                 Text(
                                     text = "Shopping at ${shop.storeName}" + if (shop.orderByKey.isEmpty()) " \u2022 learning the order" else " \u2022 in shop order",
@@ -216,6 +229,7 @@ fun ShoppingScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f)
                                 )
+                                TextButton(onClick = { onEvent(ShoppingUiEvent.ShowShopMap(shop.storeId)) }) { Text("Map") }
                                 TextButton(onClick = { onEvent(ShoppingUiEvent.FinishShopping) }) { Text("Finish") }
                             }
                         }
