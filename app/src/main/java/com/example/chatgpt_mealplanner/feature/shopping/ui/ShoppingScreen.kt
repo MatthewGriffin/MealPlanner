@@ -220,7 +220,7 @@ fun ShoppingScreen(
                             if (shop == null) {
                                 TextButton(onClick = { showStartShopping = true }) { Text("Start shopping") }
                                 if (uiState.shops.isNotEmpty()) {
-                                    TextButton(onClick = { onEvent(ShoppingUiEvent.ShowShopMap(uiState.shops.first().id)) }) { Text("Shop map") }
+                                    TextButton(onClick = { onEvent(ShoppingUiEvent.ShowShopMap()) }) { Text("Shop map") }
                                 }
                             } else {
                                 Text(

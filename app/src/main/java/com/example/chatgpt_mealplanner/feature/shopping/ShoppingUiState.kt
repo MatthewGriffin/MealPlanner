@@ -70,7 +70,8 @@ sealed interface ShoppingUiEvent {
     data class DeleteStapleRule(val ruleId: String) : ShoppingUiEvent
     data class StartShopping(val storeId: String, val learnLayout: Boolean? = null) : ShoppingUiEvent
     object FinishShopping : ShoppingUiEvent
-    data class ShowShopMap(val storeId: String) : ShoppingUiEvent
+    /** With no shop given, the one shopped in last. */
+    data class ShowShopMap(val storeId: String? = null) : ShoppingUiEvent
     object CloseShopMap : ShoppingUiEvent
     object ClearUserMessage : ShoppingUiEvent
 }

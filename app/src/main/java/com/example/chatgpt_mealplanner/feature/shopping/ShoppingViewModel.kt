@@ -294,7 +294,7 @@ class ShoppingViewModel @Inject constructor(
             is ShoppingUiEvent.DeleteStapleRule -> deleteStapleRule(event.ruleId)
             is ShoppingUiEvent.StartShopping -> startShopping(event.storeId, event.learnLayout)
             ShoppingUiEvent.FinishShopping -> finishShopping()
-            is ShoppingUiEvent.ShowShopMap -> mapStoreFlow.value = event.storeId
+            is ShoppingUiEvent.ShowShopMap -> showShopMap(event.storeId)
             ShoppingUiEvent.CloseShopMap -> mapStoreFlow.value = null
             ShoppingUiEvent.ClearUserMessage -> userMessageFlow.value = null
         }
@@ -333,6 +333,18 @@ class ShoppingViewModel @Inject constructor(
             runCatching { sessions.start(storeId) }
             motionTracker?.stop()
             motionTracker?.start()
+        }
+    }
+
+    private fun showShopMap(storeId: String?) {
+        if (storeId != null) {
+            mapStoreFlow.value = storeId
+            return
+        }
+        viewModelScope.launch {
+            val shops = uiState.value.shops.map { it.id }
+            val likely = runCatching { shoppingSessions?.likelyMapStore() }.getOrNull()
+            mapStoreFlow.value = likely?.takeIf { it in shops } ?: shops.firstOrNull()
         }
     }
 

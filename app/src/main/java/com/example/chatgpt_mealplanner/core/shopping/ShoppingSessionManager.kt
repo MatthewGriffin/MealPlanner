@@ -36,6 +36,10 @@ class ShoppingSessionManager @Inject constructor(
         dao.upsertSession(ShoppingSessionEntity(UUID.randomUUID().toString(), storeId, now, null))
     }
 
+    /** The shop whose map is most likely wanted: the last one shopped in, else one something is known about. */
+    suspend fun likelyMapStore(): String? = dao.getLastShoppedStoreId()
+        ?: dao.getAllOrders().maxWithOrNull(compareBy({ it.posSamples > 0 }, { it.updatedAt }))?.storeId
+
     /** Notes an item being ticked off, if a trip is open. Un-ticking is not recorded. */
     suspend fun recordTick(displayName: String, position: ShopPoint? = null, now: Long = System.currentTimeMillis()) {
         val session = dao.getOpenSession() ?: return
