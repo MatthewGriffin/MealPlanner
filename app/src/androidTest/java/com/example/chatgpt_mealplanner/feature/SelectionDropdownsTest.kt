@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.chatgpt_mealplanner.core.barcode.model.ConfirmedProductInput
 import com.example.chatgpt_mealplanner.core.barcode.model.ProductMetadata
@@ -129,8 +130,13 @@ class SelectionDropdownsTest {
         composeRule.onNodeWithText("Confirm Merge").assertDoesNotExist()
 
         open("Merge with")
-        composeRule.onNode(hasText("Basmati (500.0 GRAM)") and hasAnyAncestor(isPopup())).performClick()
+        // Items are picked from a searchable list.
+        composeRule.onNodeWithText("Lentils").assertExists()
+        composeRule.onNodeWithText("Search").performTextInput("basm")
+        composeRule.onNodeWithText("Lentils").assertDoesNotExist()
+        composeRule.onNodeWithText("Basmati").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Basmati (500 g)").assertExists()
         open("Resulting Display Name")
         choose("Basmati")
         composeRule.onNodeWithText("Confirm Merge").performClick()

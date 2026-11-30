@@ -374,43 +374,40 @@ fun ReceiptSpendScreen(
                                     TextButton(onClick = { linkMenuExpanded = true }) {
                                         Text(if (linkedCandidate == null) "Link item" else "Change link")
                                     }
-                                    DropdownMenu(
-                                        expanded = linkMenuExpanded,
-                                        onDismissRequest = { linkMenuExpanded = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text("Leave unmatched") },
-                                            onClick = {
-                                                viewModel.updateItemDraft(item.copy(linkedInventoryItemId = null, linkedShoppingListItemId = null, autoLinked = false, linkLocked = true))
-                                                linkMenuExpanded = false
-                                            }
+                                }
+                                if (linkMenuExpanded) {
+                                    // Likely matches first, then the shopping list, then the rest of the pantry.
+                                    val options = uiState.linkCandidates.sortedWith(
+                                        compareBy<ReceiptLinkCandidate>(
+                                            { !com.example.chatgpt_mealplanner.core.util.IngredientNameMatcher.matches(item.normalizedDescription, it.displayName) },
+                                            { it.type != ReceiptLinkType.SHOPPING_LIST },
+                                            { it.displayName.lowercase() }
                                         )
-                                        // Likely matches first, then the shopping list, then the rest of the pantry.
-                                        val ordered = uiState.linkCandidates.sortedWith(
-                                            compareBy<ReceiptLinkCandidate>(
-                                                { !com.example.chatgpt_mealplanner.core.util.IngredientNameMatcher.matches(item.normalizedDescription, it.displayName) },
-                                                { it.type != ReceiptLinkType.SHOPPING_LIST },
-                                                { it.displayName.lowercase() }
-                                            )
+                                    ).map {
+                                        com.example.chatgpt_mealplanner.feature.common.PickerOption(
+                                            it, it.displayName, if (it.type == ReceiptLinkType.INVENTORY) "Inventory" else "Shopping list"
                                         )
-                                        ordered.forEach { candidate ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text("${if (candidate.type == ReceiptLinkType.INVENTORY) "Inventory" else "Shopping list"}: ${candidate.displayName}")
-                                                },
-                                                onClick = {
-                                                    viewModel.updateItemDraft(
-                                                        if (candidate.type == ReceiptLinkType.INVENTORY) {
-                                                            item.copy(linkedInventoryItemId = candidate.id, linkedShoppingListItemId = null, autoLinked = false, linkLocked = true)
-                                                        } else {
-                                                            item.copy(linkedInventoryItemId = null, linkedShoppingListItemId = candidate.id, autoLinked = false, linkLocked = true)
-                                                        }
-                                                    )
-                                                    linkMenuExpanded = false
+                                    }
+                                    com.example.chatgpt_mealplanner.feature.common.SearchPickerDialog(
+                                        title = "Link \"${item.normalizedDescription}\"",
+                                        options = options,
+                                        onPick = { candidate ->
+                                            viewModel.updateItemDraft(
+                                                if (candidate.type == ReceiptLinkType.INVENTORY) {
+                                                    item.copy(linkedInventoryItemId = candidate.id, linkedShoppingListItemId = null, autoLinked = false, linkLocked = true)
+                                                } else {
+                                                    item.copy(linkedInventoryItemId = null, linkedShoppingListItemId = candidate.id, autoLinked = false, linkLocked = true)
                                                 }
                                             )
+                                            linkMenuExpanded = false
+                                        },
+                                        onDismiss = { linkMenuExpanded = false },
+                                        searchLabel = "Search shopping list and pantry",
+                                        extraAction = "Leave unmatched" to {
+                                            viewModel.updateItemDraft(item.copy(linkedInventoryItemId = null, linkedShoppingListItemId = null, autoLinked = false, linkLocked = true))
+                                            linkMenuExpanded = false
                                         }
-                                    }
+                                    )
                                 }
                                 val pantryTargets = uiState.linkCandidates
                                     .filter { it.type == ReceiptLinkType.INVENTORY }
