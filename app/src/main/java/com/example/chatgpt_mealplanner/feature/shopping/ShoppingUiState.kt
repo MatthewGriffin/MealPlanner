@@ -34,6 +34,8 @@ data class ShoppingUiState(
     /** The pantry, for pointing a list line at the item the household already has under another name. */
     val pantryItems: List<InventoryItem> = emptyList(),
     val motion: MotionOptions = MotionOptions(),
+    /** Set while a staple rule is being added or changed. */
+    val stapleEditor: com.example.chatgpt_mealplanner.core.util.StapleDraft? = null,
     /** Set while the shop map is open. */
     val shopMap: OpenShopMap? = null
 )
@@ -68,6 +70,12 @@ sealed interface ShoppingUiEvent {
     data class ResolveUncertainty(val inventoryItemId: String, val confirmedQuantity: Double, val unit: QuantityUnit, val confidence: QuantityConfidence = QuantityConfidence.EXACT) : ShoppingUiEvent
     data class SaveStapleRule(val rule: StapleRule) : ShoppingUiEvent
     data class DeleteStapleRule(val ruleId: String) : ShoppingUiEvent
+    /** Opens the Staple Rules tab with the editor for a pantry item that is being marked as a staple. */
+    data class SetUpStapleForItem(val itemId: String) : ShoppingUiEvent
+    data class EditStapleRule(val rule: StapleRule) : ShoppingUiEvent
+    object AddStapleByName : ShoppingUiEvent
+    data class SaveStapleDraft(val form: com.example.chatgpt_mealplanner.core.util.StapleForm) : ShoppingUiEvent
+    object CloseStapleEditor : ShoppingUiEvent
     data class StartShopping(val storeId: String, val learnLayout: Boolean? = null) : ShoppingUiEvent
     object FinishShopping : ShoppingUiEvent
     /** With no shop given, the one shopped in last. */

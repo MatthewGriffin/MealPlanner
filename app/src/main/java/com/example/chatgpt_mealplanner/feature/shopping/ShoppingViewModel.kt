@@ -19,6 +19,7 @@ import com.example.chatgpt_mealplanner.core.repository.StapleRuleRepository
 import com.example.chatgpt_mealplanner.core.service.ShoppingDomainService
 import com.example.chatgpt_mealplanner.core.sync.AppRoleResolver
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,8 +46,11 @@ class ShoppingViewModel @Inject constructor(
     private val motionTracker: com.example.chatgpt_mealplanner.core.shopping.ShopMotionTracker? = null,
     private val inventoryRepository: com.example.chatgpt_mealplanner.core.repository.InventoryRepository? = null,
     private val ingredientAliases: com.example.chatgpt_mealplanner.core.util.IngredientAliases? = null,
-    private val changeQueue: com.example.chatgpt_mealplanner.core.shopping.ShoppingChangeQueue? = null
+    private val changeQueue: com.example.chatgpt_mealplanner.core.shopping.ShoppingChangeQueue? = null,
+    private val inventoryDomainService: com.example.chatgpt_mealplanner.core.service.InventoryDomainService? = null
 ) : ViewModel() {
+
+    private val stapleEditorFlow = MutableStateFlow<com.example.chatgpt_mealplanner.core.util.StapleDraft?>(null)
 
     private val activeTabFlow = MutableStateFlow(ShoppingTab.SHOPPING_LIST)
     private val userMessageFlow = MutableStateFlow<String?>(null)
@@ -168,7 +172,8 @@ class ShoppingViewModel @Inject constructor(
         storesFlow,
         departmentOverridesFlow,
         pantryItemsFlow,
-        shopMapFlow
+        shopMapFlow,
+        stapleEditorFlow
     ) { flows ->
         val listWithItems = flows[0] as ShoppingListWithItems?
         val stapleRules = flows[1] as List<StapleRule>
@@ -189,6 +194,7 @@ class ShoppingViewModel @Inject constructor(
 
         ShoppingUiState(
             shopMap = shopMap,
+            stapleEditor = flows[15] as com.example.chatgpt_mealplanner.core.util.StapleDraft?,
             activeListWithItems = listWithItems,
             isFollower = appRoleResolver.isFollower(),
             stapleRules = stapleRules,
@@ -292,6 +298,11 @@ class ShoppingViewModel @Inject constructor(
             )
             is ShoppingUiEvent.SaveStapleRule -> saveStapleRule(event.rule)
             is ShoppingUiEvent.DeleteStapleRule -> deleteStapleRule(event.ruleId)
+            is ShoppingUiEvent.SetUpStapleForItem -> setUpStapleForItem(event.itemId)
+            is ShoppingUiEvent.EditStapleRule -> stapleEditorFlow.value = com.example.chatgpt_mealplanner.core.util.StapleDraft(event.rule)
+            ShoppingUiEvent.AddStapleByName -> stapleEditorFlow.value = com.example.chatgpt_mealplanner.core.util.StapleSetup.newByName()
+            is ShoppingUiEvent.SaveStapleDraft -> saveStapleDraft(event.form)
+            ShoppingUiEvent.CloseStapleEditor -> stapleEditorFlow.value = null
             is ShoppingUiEvent.StartShopping -> startShopping(event.storeId, event.learnLayout)
             ShoppingUiEvent.FinishShopping -> finishShopping()
             is ShoppingUiEvent.ShowShopMap -> showShopMap(event.storeId)
@@ -511,8 +522,51 @@ class ShoppingViewModel @Inject constructor(
         }
     }
 
+    private fun setUpStapleForItem(itemId: String) {
+        activeTabFlow.value = ShoppingTab.STAPLE_RULES
+        val repository = inventoryRepository ?: return
+        viewModelScope.launch {
+            // Read afresh: the item may have been saved a moment ago, and the screen's own lists may not be loaded yet.
+            val item = repository.getAllItems().first().firstOrNull { it.id == itemId } ?: return@launch
+            val rules = stapleRuleRepository.observeAllStapleRules().first()
+            stapleEditorFlow.value = com.example.chatgpt_mealplanner.core.util.StapleSetup.draftFor(item, rules)
+        }
+    }
+
+    private fun saveStapleDraft(form: com.example.chatgpt_mealplanner.core.util.StapleForm) {
+        val draft = stapleEditorFlow.value ?: return
+        if (com.example.chatgpt_mealplanner.core.util.StapleSetup.problem(form) != null) return
+        stapleEditorFlow.value = null
+        viewModelScope.launch {
+            var rule = draft.rule
+            val itemId = draft.itemId
+            if (itemId != null) {
+                val marked = inventoryDomainService?.setStapleStatus(itemId, true)
+                if (marked is DomainResult.Failure) {
+                    userMessageFlow.value = formatDomainError(marked.error)
+                    return@launch
+                }
+                // Marking the item made (or switched back on) its rule: the user's values go onto that one.
+                stapleRuleRepository.getStapleRuleByCanonicalIngredientId(rule.canonicalIngredientId)?.let {
+                    rule = rule.copy(id = it.id, createdAt = it.createdAt)
+                }
+                draft.replacesRuleId?.let { stapleRuleRepository.deleteStapleRule(it) }
+            }
+            stapleRuleRepository.saveStapleRule(com.example.chatgpt_mealplanner.core.util.StapleSetup.apply(rule, form).copy(archivedByMerge = false))
+            userMessageFlow.value = "Staple rule saved"
+            regenerateShoppingList()
+        }
+    }
+
     private fun deleteStapleRule(ruleId: String) {
         viewModelScope.launch {
+            // The pantry items it was for lose their star too, so nothing looks like a staple without a rule.
+            val rule = stapleRuleRepository.observeAllStapleRules().first().firstOrNull { it.id == ruleId }
+            if (rule != null) {
+                inventoryRepository?.getAllItems()?.first().orEmpty()
+                    .filter { it.staple && com.example.chatgpt_mealplanner.core.util.StapleSetup.canonicalIdOf(it) == rule.canonicalIngredientId }
+                    .forEach { inventoryDomainService?.setStapleStatus(it.id, false) }
+            }
             stapleRuleRepository.deleteStapleRule(ruleId)
             userMessageFlow.value = "Staple rule deleted"
             regenerateShoppingList()

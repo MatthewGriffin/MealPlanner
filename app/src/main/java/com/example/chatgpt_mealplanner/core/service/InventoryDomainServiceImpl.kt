@@ -1398,23 +1398,7 @@ class InventoryDomainServiceImpl @Inject constructor(
             return true
         } else if (isStaple) {
             val unit = item.quantityUnit ?: QuantityUnit.GRAM
-            val isPackUnit = unit in listOf(QuantityUnit.PACK, QuantityUnit.TIN, QuantityUnit.BOTTLE, QuantityUnit.BAG, QuantityUnit.UNIT, QuantityUnit.SLICE)
-
-            val (mode, threshQty, targetQty, threshPacks, targetPacks) = if (isPackUnit) {
-                Tuple5(StapleRuleMode.PACK_COUNT, null, null, 1, 4)
-            } else {
-                val thresh = when (unit) {
-                    QuantityUnit.KILOGRAM -> 0.2
-                    QuantityUnit.LITRE -> 0.2
-                    else -> 200.0
-                }
-                val target = when (unit) {
-                    QuantityUnit.KILOGRAM -> 0.5
-                    QuantityUnit.LITRE -> 1.0
-                    else -> 500.0
-                }
-                Tuple5(StapleRuleMode.QUANTITY, thresh, target, null, null)
-            }
+            val suggested = com.example.chatgpt_mealplanner.core.util.StapleSetup.suggested(unit, item.displayName, newCanonicalId)
 
             val newRule = StapleRuleEntity(
                 id = UUID.randomUUID().toString(),
@@ -1422,13 +1406,13 @@ class InventoryDomainServiceImpl @Inject constructor(
                 displayName = item.displayName,
                 enabled = true,
                 archivedByMerge = false,
-                mode = mode,
-                thresholdQuantity = threshQty,
+                mode = suggested.mode,
+                thresholdQuantity = suggested.thresholdQuantity,
                 thresholdUnit = unit,
-                targetQuantity = targetQty,
+                targetQuantity = suggested.targetQuantity,
                 targetUnit = unit,
-                thresholdPackCount = threshPacks,
-                targetPackCount = targetPacks,
+                thresholdPackCount = suggested.thresholdPackCount,
+                targetPackCount = suggested.targetPackCount,
                 preferredStorageLocation = item.storageLocation,
                 notes = "Auto-created staple rule from inventory item",
                 createdAt = System.currentTimeMillis(),
@@ -1452,5 +1436,4 @@ class InventoryDomainServiceImpl @Inject constructor(
         } catch (ignored: Throwable) {}
     }
 
-    private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
 }

@@ -108,6 +108,14 @@ fun ShoppingScreen(
         )
     }
 
+    uiState.stapleEditor?.let { draft ->
+        StapleRuleEditorDialog(
+            draft = draft,
+            onSave = { onEvent(ShoppingUiEvent.SaveStapleDraft(it)) },
+            onDismiss = { onEvent(ShoppingUiEvent.CloseStapleEditor) }
+        )
+    }
+
     uiState.shopMap?.let { open ->
         ShopMapDialog(
             shops = uiState.shops,
@@ -345,7 +353,12 @@ fun ShoppingScreen(
                     StapleRulesScreen(
                         stapleRules = uiState.stapleRules,
                         onSaveRule = { onEvent(ShoppingUiEvent.SaveStapleRule(it)) },
-                        onDeleteRule = { onEvent(ShoppingUiEvent.DeleteStapleRule(it)) }
+                        onDeleteRule = { onEvent(ShoppingUiEvent.DeleteStapleRule(it)) },
+                        readOnly = uiState.isFollower,
+                        pantryItems = uiState.pantryItems,
+                        onEditRule = { onEvent(ShoppingUiEvent.EditStapleRule(it)) },
+                        onAddForItem = { onEvent(ShoppingUiEvent.SetUpStapleForItem(it)) },
+                        onAddByName = { onEvent(ShoppingUiEvent.AddStapleByName) }
                     )
                 }
             }

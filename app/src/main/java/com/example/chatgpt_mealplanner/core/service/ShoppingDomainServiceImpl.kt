@@ -217,8 +217,10 @@ class ShoppingDomainServiceImpl @Inject constructor(
         val coveredCanonicalIds = calculatedItems.mapNotNull { it.item.canonicalIngredientId }.toSet()
         enabledStapleRules.forEach { (stapleCanonicalId, stapleRule) ->
             if (stapleCanonicalId !in coveredCanonicalIds) {
+                val byName = stapleCanonicalId.startsWith(com.example.chatgpt_mealplanner.core.util.StapleSetup.BY_NAME)
                 val matchingLots = allInventoryItems.filter { lot ->
-                    isLotMatchingRuleOrIngredient(lot, stapleCanonicalId)
+                    isLotMatchingRuleOrIngredient(lot, stapleCanonicalId) ||
+                        (byName && lot.status != ItemStatus.DISCARDED && lot.status != ItemStatus.OUT && lotNameMatches(lot, stapleRule.displayName))
                 }
 
                 val primaryUnit = stapleRule.targetUnit ?: stapleRule.thresholdUnit ?: QuantityUnit.PACK

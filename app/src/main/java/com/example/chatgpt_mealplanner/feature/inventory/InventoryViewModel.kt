@@ -160,11 +160,12 @@ class InventoryViewModel @Inject constructor(
                 }
             }
             is InventoryUiEvent.AddItemRequested -> {
-                addItem(event.item)
+                addItem(event.item, event.setUpStaple)
             }
             is InventoryUiEvent.UpdateItemRequested -> {
-                updateItem(event.item)
+                updateItem(event.item, event.setUpStaple)
             }
+            InventoryUiEvent.StapleSetupOpened -> _uiState.update { it.copy(stapleSetupItemId = null) }
             is InventoryUiEvent.ToggleStaple -> {
                 toggleStaple(event.itemId)
             }
@@ -426,11 +427,11 @@ class InventoryViewModel @Inject constructor(
     private fun formatBulkQuantity(quantity: Double): String =
         if (quantity == Math.floor(quantity) && quantity < 1_000_000) quantity.toLong().toString() else quantity.toString()
 
-    private fun addItem(item: InventoryItem) {
+    private fun addItem(item: InventoryItem, setUpStaple: Boolean = false) {
         viewModelScope.launch {
             when (val result = inventoryDomainService.addItem(item)) {
                 is DomainResult.Success -> {
-                    _uiState.update { it.copy(userMessage = "Item added successfully") }
+                    _uiState.update { it.copy(userMessage = "Item added successfully", stapleSetupItemId = item.id.takeIf { setUpStaple }) }
                 }
                 is DomainResult.Failure -> {
                     _uiState.update { it.copy(userMessage = formatErrorMessage(result.error)) }
@@ -439,11 +440,11 @@ class InventoryViewModel @Inject constructor(
         }
     }
 
-    private fun updateItem(item: InventoryItem) {
+    private fun updateItem(item: InventoryItem, setUpStaple: Boolean = false) {
         viewModelScope.launch {
             when (val result = inventoryDomainService.updateItem(item)) {
                 is DomainResult.Success -> {
-                    _uiState.update { it.copy(userMessage = "Item updated successfully", selectedItemForEdit = null) }
+                    _uiState.update { it.copy(userMessage = "Item updated successfully", selectedItemForEdit = null, stapleSetupItemId = item.id.takeIf { setUpStaple }) }
                 }
                 is DomainResult.Failure -> {
                     _uiState.update { it.copy(userMessage = formatErrorMessage(result.error)) }

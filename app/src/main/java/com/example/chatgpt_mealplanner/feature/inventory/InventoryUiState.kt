@@ -19,6 +19,8 @@ enum class InventoryFilter(val displayName: String) {
 }
 
 data class InventoryUiState(
+    /** An item just saved that the user ticked as a staple, waiting for its rule to be set up. */
+    val stapleSetupItemId: String? = null,
     val rawItems: List<InventoryItem> = emptyList(),
     /** Ids of Kits & Mixes items that have no saved packet instructions yet. */
     val kitsWithoutInstructions: Set<String> = emptySet(),
@@ -79,9 +81,10 @@ sealed interface InventoryUiEvent {
     object TriggerManualSync : InventoryUiEvent
     data class SelectFilter(val filter: InventoryFilter) : InventoryUiEvent
     data class SearchQueryChanged(val query: String) : InventoryUiEvent
-    data class AddItemRequested(val item: InventoryItem) : InventoryUiEvent
-    data class UpdateItemRequested(val item: InventoryItem) : InventoryUiEvent
+    data class AddItemRequested(val item: InventoryItem, val setUpStaple: Boolean = false) : InventoryUiEvent
+    data class UpdateItemRequested(val item: InventoryItem, val setUpStaple: Boolean = false) : InventoryUiEvent
     data class ToggleStaple(val itemId: String) : InventoryUiEvent
+    object StapleSetupOpened : InventoryUiEvent
     data class SetStaple(val itemId: String, val isStaple: Boolean) : InventoryUiEvent
     data class RecordCorrection(
         val itemId: String,
