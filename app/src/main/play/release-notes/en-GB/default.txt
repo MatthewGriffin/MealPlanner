@@ -1,2 +1,6 @@
-- Fixed "Confirmation required" stopping you marking a meal as cooked. A kit with no recorded amount is marked used up; other unrecorded stock is left as it was. You'll be told which.
-- In Cook Now, picking a pantry item switches the ingredient to that item's unit. If the amount can't be converted, you enter it yourself.
+- Add and edit staples; marking one opens its rule. Fixed staple stock counting.
+- Search when picking pantry or shopping list items.
+- New Shop map shows what was learned on shopping trips.
+- Weekly plan requests such as "a weeks plan" move on after each save.
+- A post or screenshot with only a recipe idea can now become a recipe. Reddit links use the title in the address.
+- History: long titles no longer squash "Cooked".
