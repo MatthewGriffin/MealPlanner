@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { NEW_STATE, QuotaState, Snapshot, Tier, canUse, carryUsage, expire, record, setPaid, setTier, snapshot } from "./quota";
+import { NEW_STATE, QuotaState, Reservation, Snapshot, Tier, carryUsage, expire, reserve, setPaid, setTier, settle, snapshot } from "./quota";
 import { entitlementFrom, fetchSubscription } from "./play";
 
 export interface Env {
@@ -22,7 +22,10 @@ export interface Env {
 
 const MAX_FOLLOWER_KEYS = 10;
 
-/** One per user. A Durable Object handles one call at a time, so the counting cannot race. */
+/**
+ * One per user. A method that waits only on storage runs without other calls in between, so [reserve] can't race. Waiting
+ * on anything else (Google) does let other calls in, so state must be read again afterwards.
+ */
 export class UserQuota extends DurableObject<Env> {
   private async raw(): Promise<QuotaState> {
     return { ...NEW_STATE, ...((await this.ctx.storage.get<QuotaState>("state")) ?? {}) };
@@ -39,15 +42,20 @@ export class UserQuota extends DurableObject<Env> {
     const state = await this.raw();
     if (!state.purchaseToken || state.paidUntil === null || now <= state.paidUntil) return;
     if (now - state.lastVerified < 10 * 60_000 || !this.env.GOOGLE_SA_JSON) return;
-    let next: QuotaState = { ...state, lastVerified: now };
+    // Marked first, so requests arriving while Google answers don't all ask too.
+    await this.ctx.storage.put("state", { ...state, lastVerified: now });
+    let change: (fresh: QuotaState) => QuotaState = (fresh) => fresh;
     try {
       const payload = await fetchSubscription(this.env.GOOGLE_SA_JSON, this.env.PACKAGE_NAME ?? "app.pantrypal.mealplanner", state.purchaseToken);
       const ent = entitlementFrom(payload, now);
-      next = ent ? setPaid(state, ent.tier, ent.paidUntil, state.purchaseToken, now) : { ...next, purchaseToken: null };
+      const token = state.purchaseToken;
+      change = ent ? (fresh) => setPaid(fresh, ent.tier, ent.paidUntil, token, now) : (fresh) => ({ ...fresh, purchaseToken: null });
     } catch {
       // Google could not be reached: stay on free until the next try, which is at least ten minutes away.
     }
-    await this.ctx.storage.put("state", next);
+    // Read again: requests may have spent from the allowance, or the plan changed, while Google answered.
+    const fresh = await this.raw();
+    if (fresh.purchaseToken === state.purchaseToken) await this.ctx.storage.put("state", change(fresh));
   }
 
   /** This account's stored state, so a subscription that moves to another account can take the usage so far with it. */
@@ -62,16 +70,24 @@ export class UserQuota extends DurableObject<Env> {
     return snapshot(expire(next, Date.now()), today);
   }
 
-  async check(today: string): Promise<{ allowed: boolean; snapshot: Snapshot }> {
+  /** Sets [micros] aside for a request about to be sent, or says why it can't go. */
+  async reserve(
+    today: string,
+    micros: number
+  ): Promise<{ ok: true; reservation: Reservation; snapshot: Snapshot } | { ok: false; reason: "used" | "busy"; snapshot: Snapshot }> {
     await this.renewIfDue();
     const state = await this.load();
-    return { allowed: canUse(state, today), snapshot: snapshot(state, today) };
+    const admission = reserve(state, today, micros, crypto.randomUUID(), Date.now());
+    if (!admission.ok) return { ok: false, reason: admission.reason, snapshot: snapshot(state, today) };
+    await this.ctx.storage.put("state", admission.state);
+    return { ok: true, reservation: admission.reservation, snapshot: snapshot(admission.state, today) };
   }
 
-  async charge(today: string, micros: number): Promise<Snapshot> {
-    const next = record(await this.load(), today, micros);
+  async settle(today: string, reservation: Reservation, actual: number): Promise<Snapshot> {
+    // The stored state, not [load]'s: a plan that ran out meanwhile must not hide the period being settled.
+    const next = settle(await this.raw(), reservation, actual);
     await this.ctx.storage.put("state", next);
-    return snapshot(next, today);
+    return snapshot(expire(next, Date.now()), today);
   }
 
   async setPlan(today: string, tier: Tier): Promise<Snapshot> {
@@ -104,7 +120,7 @@ export class UserQuota extends DurableObject<Env> {
   }
 }
 
-/** A named number that only goes up: registrations per IP per day, and the whole service's spend per day. */
+/** A named number: registrations per IP per day, and the whole service's spend per day. */
 export class Counters extends DurableObject<Env> {
   async add(amount: number): Promise<number> {
     const total = ((await this.ctx.storage.get<number>("n")) ?? 0) + amount;
@@ -112,8 +128,12 @@ export class Counters extends DurableObject<Env> {
     return total;
   }
 
-  async get(): Promise<number> {
-    return (await this.ctx.storage.get<number>("n")) ?? 0;
+  /** Adds [amount] if the number is still under [limit]. One call, so two requests can't both take the last room. */
+  async addIfUnder(amount: number, limit: number): Promise<boolean> {
+    const total = (await this.ctx.storage.get<number>("n")) ?? 0;
+    if (total >= limit) return false;
+    await this.ctx.storage.put("n", total + amount);
+    return true;
   }
 }
 

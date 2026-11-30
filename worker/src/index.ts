@@ -1,4 +1,5 @@
-import { ALLOWED_MODELS, microDollars } from "./pricing";
+import { Usage, microDollars } from "./pricing";
+import { BadRequest, Prepared, apiVersion, prepare } from "./request";
 import { Tier } from "./quota";
 import { hashOf, makeFollowerToken, makeToken, verifyToken, verifyTokenParts } from "./token";
 import { cleanDeviceId } from "./device";
@@ -9,7 +10,8 @@ import { decodeToken, judgeVerdict, makeNonce, nonceIsFresh } from "./integrity"
 export { UserQuota, Counters, PurchaseOwner, DeviceOwner } from "./objects";
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024; // photos of packets and recipes arrive as base64
-const MAX_OUTPUT_TOKENS = 16_000;
+/** Longer than the app waits (180 s in all, 75 s a try), and well inside the time a reservation counts as running. */
+const UPSTREAM_TIMEOUT_MS = 185_000;
 const TIERS: Tier[] = ["free", "pro", "max"];
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -177,61 +179,84 @@ async function messages(request: Request, env: Env): Promise<Response> {
 
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return anthropicError(413, "request_too_large", "That request is too large.");
-  let body: Record<string, unknown>;
+  let prepared: Prepared;
   try {
-    body = JSON.parse(raw);
-  } catch {
-    return anthropicError(400, "invalid_request_error", "Invalid JSON.");
+    prepared = prepare(JSON.parse(raw));
+  } catch (e) {
+    return anthropicError(400, "invalid_request_error", e instanceof BadRequest ? e.message : "Invalid JSON.");
   }
-  const model = String(body.model ?? "");
-  if (!ALLOWED_MODELS.includes(model)) return anthropicError(400, "invalid_request_error", "That model is not available.");
-  if (body.stream === true) return anthropicError(400, "invalid_request_error", "Streaming is not supported.");
-  if (typeof body.max_tokens === "number" && body.max_tokens > MAX_OUTPUT_TOKENS) body.max_tokens = MAX_OUTPUT_TOKENS;
+  const { model, body, worstCaseMicros } = prepared;
 
-  // Whole-service backstop, so a flood of fake accounts cannot run up the bill.
-  const globalCounter = env.COUNTERS.get(env.COUNTERS.idFromName(`global:${today()}`));
-  if ((await globalCounter.get()) >= Number(env.GLOBAL_DAILY_LIMIT_MICROS)) {
-    return anthropicError(503, "overloaded_error", "The AI is very busy today. Please try again tomorrow.");
-  }
-
-  const check = await user.check(today());
-  if (!check.allowed) {
+  // The day is read once, so a request that runs past midnight settles where it was reserved.
+  const day = today();
+  const held = await user.reserve(day, worstCaseMicros);
+  if (!held.ok) {
+    if (held.reason === "busy") {
+      return anthropicError(429, "rate_limit_error", "Other AI requests are still running. Please try again in a moment.", {
+        ...usageHeaders(held.snapshot),
+        "retry-after": "5",
+      });
+    }
     // 402, not 429: the SDK retries 429s, and waiting would not help here.
     const message =
-      check.snapshot.tier === "free"
-        ? "You have used this week's free AI allowance."
-        : "You have used today's AI allowance.";
-    return anthropicError(402, "usage_limit", message, usageHeaders(check.snapshot));
+      held.snapshot.tier === "free" ? "You have used this week's free AI allowance." : "You have used today's AI allowance.";
+    return anthropicError(402, "usage_limit", message, usageHeaders(held.snapshot));
+  }
+
+  // Whole-service backstop, so a flood of fake accounts cannot run up the bill.
+  const globalCounter = env.COUNTERS.get(env.COUNTERS.idFromName(`global:${day}`));
+  if (!(await globalCounter.addIfUnder(worstCaseMicros, Number(env.GLOBAL_DAILY_LIMIT_MICROS)))) {
+    await user.settle(day, held.reservation, 0);
+    return anthropicError(503, "overloaded_error", "The AI is very busy today. Please try again tomorrow.");
   }
 
   const upstreamHeaders = new Headers({
     "content-type": "application/json",
     "x-api-key": env.ANTHROPIC_API_KEY,
-    "anthropic-version": request.headers.get("anthropic-version") ?? "2023-06-01",
+    "anthropic-version": apiVersion(request.headers.get("anthropic-version")),
   });
-  const beta = request.headers.get("anthropic-beta");
-  if (beta) upstreamHeaders.set("anthropic-beta", beta);
 
-  const upstream = await fetch(`${env.UPSTREAM_URL}/v1/messages`, { method: "POST", headers: upstreamHeaders, body: JSON.stringify(body) });
+  /** Replaces what was set aside with [micros]. If this fails, the full amount simply stays spent. */
+  const settleAt = async (micros: number) => {
+    try {
+      const snap = await user.settle(day, held.reservation, micros);
+      await globalCounter.add(micros - worstCaseMicros);
+      return snap;
+    } catch (e) {
+      console.log("settle failed:", e instanceof Error ? e.message : String(e));
+      return held.snapshot;
+    }
+  };
+
+  // If this throws (timeout, dropped connection), Claude may still bill for it, so the reservation stays spent.
+  const upstream = await fetch(`${env.UPSTREAM_URL}/v1/messages`, {
+    method: "POST",
+    headers: upstreamHeaders,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
   const text = await upstream.text();
 
-  let snap = check.snapshot;
-  if (upstream.ok) {
-    let micros = 0;
-    try {
-      micros = microDollars(model, JSON.parse(text).usage);
-    } catch {
-      // An unreadable reply is not charged.
-    }
-    if (micros > 0) {
-      snap = await user.charge(today(), micros);
-      await globalCounter.add(micros);
-    }
-  }
+  const cost = costOf(model, upstream.status, text);
+  const snap = cost === null ? held.snapshot : await settleAt(cost);
   return new Response(text, {
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", ...usageHeaders(snap) },
   });
+}
+
+/** What a reply cost, or null when that can't be known, in which case the full reservation stays spent. */
+function costOf(model: string, status: number, text: string): number | null {
+  // Claude turned the request away (bad request, rate limit, overloaded), so nothing is billed.
+  if ((status >= 400 && status < 500) || status === 529) return 0;
+  if (status < 200 || status >= 300) return null;
+  try {
+    const usage = (JSON.parse(text) as { usage?: Usage }).usage;
+    if (typeof usage?.input_tokens !== "number" || typeof usage.output_tokens !== "number") return null;
+    return microDollars(model, usage);
+  } catch {
+    return null;
+  }
 }
 
 /** Sets an account's plan. Used for testing now and for the billing webhook later. */

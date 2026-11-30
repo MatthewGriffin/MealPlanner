@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEW_STATE, activePeriodStart, carryUsage, canUse, record, setTier, snapshot } from "../src/quota";
+import { HOLD_LIVE_MS, NEW_STATE, activePeriodStart, carryUsage, canUse, record, reserve, setTier, settle, snapshot } from "../src/quota";
 import { microDollars } from "../src/pricing";
 import { hashOf, makeToken, verifyToken } from "../src/token";
 
@@ -109,5 +109,34 @@ describe("moving a subscription to a new phone", () => {
     expect(carryUsage(here, there, today).spent).toBe(50_000);
     expect(carryUsage(there, here, today).spent).toBe(50_000);
     expect(carryUsage(here, null, today)).toEqual(here);
+  });
+});
+
+describe("reserving before sending", () => {
+  const now = Date.parse("2026-11-16T12:00:00Z");
+  const hold = (s: typeof NEW_STATE, micros: number, id: string, at = now) => reserve(s, D, micros, id, at);
+
+  it("counts a running request as spent, and says busy rather than used up until it is lost", () => {
+    const a = hold(NEW_STATE, 80_000, "a");
+    if (!a.ok) throw new Error("refused");
+    expect(hold(a.state, 1, "b")).toEqual({ ok: false, reason: "busy" });
+    expect(hold(a.state, 1, "b", now + HOLD_LIVE_MS)).toEqual({ ok: false, reason: "used" });
+    const done = settle(a.state, a.reservation, 4_500);
+    expect(done).toMatchObject({ spent: 4_500, last: 4_500, holds: [] });
+    expect(settle(done, a.reservation, 4_500)).toEqual(done); // only once
+  });
+
+  it("settles only against the period it was made in", () => {
+    const a = hold(NEW_STATE, 20_000, "a");
+    if (!a.ok) throw new Error("refused");
+    const nextWeek = record(a.state, "2026-11-30", 1_000);
+    expect(settle(nextWeek, a.reservation, 0)).toEqual(nextWeek);
+    expect(nextWeek.holds).toEqual([]);
+  });
+
+  it("a subscription moving takes requests still running along as spent", () => {
+    const old = hold(setTier(NEW_STATE, "pro"), 20_000, "a");
+    if (!old.ok) throw new Error("refused");
+    expect(carryUsage(setTier(NEW_STATE, "pro"), old.state, D)).toMatchObject({ spent: 20_000, holds: [] });
   });
 });
