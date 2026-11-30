@@ -77,8 +77,8 @@ describe("what is sent to Claude", () => {
     const small = prepare(base({ messages: [{ role: "user", content: [image("A")] }] })).worstCaseMicros;
     const large = prepare(base({ messages: [{ role: "user", content: [image("A".repeat(1_000_000))] }] })).worstCaseMicros;
     expect(large).toBe(small);
-    const long = prepare(base({ messages: [{ role: "user", content: "x".repeat(200_000) }] })).worstCaseMicros;
-    expect(long).toBeGreaterThanOrEqual(microDollars("claude-haiku-5-5", { cache_creation_input_tokens: 200_000, output_tokens: 16_000 }));
+    const long = prepare(base({ messages: [{ role: "user", content: "x".repeat(240_000) }] })).worstCaseMicros;
+    expect(long).toBeGreaterThanOrEqual(microDollars("claude-haiku-5-5", { cache_creation_input_tokens: 120_000, output_tokens: 16_000 }));
   });
 });
 

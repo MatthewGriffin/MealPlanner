@@ -8,6 +8,7 @@ export const MAX_WEB_SEARCHES = 2;
 export const MAX_IMAGES = 12;
 /** More than Claude charges for any one picture (it shrinks large ones first). */
 const TOKENS_PER_IMAGE = 5_000;
+const BYTES_PER_TOKEN = 2;
 /** An allowance for what one web search puts into the prompt. An estimate: search results have no fixed size. */
 const TOKENS_PER_SEARCH = 20_000;
 
@@ -135,9 +136,11 @@ export function prepare(raw: unknown): Prepared {
   }
   if (found.images > MAX_IMAGES) throw new BadRequest("Too many pictures in one request.");
 
-  // A token is at least one byte, so the text's size in bytes is a safe upper limit on its tokens.
+  // Real text runs at three bytes a token or more, so two is on the high side without pushing ordinary requests into the
+  // long-prompt price. Unusual text could pass it, which only lets a little more overspend through: the charge is always
+  // Claude's own count.
   const textBytes = new TextEncoder().encode(JSON.stringify(body)).length - found.imageChars;
-  const inputTokens = textBytes + found.images * TOKENS_PER_IMAGE + searches * TOKENS_PER_SEARCH;
+  const inputTokens = Math.ceil(textBytes / BYTES_PER_TOKEN) + found.images * TOKENS_PER_IMAGE + searches * TOKENS_PER_SEARCH;
   const [, output, , cacheWrite] = ratesFor(model, inputTokens);
   const worstCaseMicros = Math.ceil(inputTokens * cacheWrite + (body.max_tokens as number) * output) + searches * WEB_SEARCH_MICROS;
   return { model, body, worstCaseMicros };
