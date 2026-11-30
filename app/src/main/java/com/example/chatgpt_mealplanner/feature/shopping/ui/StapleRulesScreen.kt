@@ -133,7 +133,7 @@ fun StapleRulesScreen(
 private fun describeRule(rule: StapleRule): String {
     val form = StapleSetup.formOf(rule)
     return if (rule.mode == StapleRuleMode.PACK_COUNT) {
-        "Buy when down to ${form.threshold} packs or fewer, up to ${form.target}"
+        "Buy when down to ${form.threshold} ${if (form.threshold == "1") "pack" else "packs"} or fewer, up to ${form.target}"
     } else {
         "Buy when down to ${formatQuantityAndUnit(rule.thresholdQuantity ?: 0.0, rule.thresholdUnit)} or less, up to ${formatQuantityAndUnit(rule.targetQuantity ?: 0.0, rule.targetUnit)}"
     }

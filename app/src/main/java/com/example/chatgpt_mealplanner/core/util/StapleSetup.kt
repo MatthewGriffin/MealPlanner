@@ -30,6 +30,21 @@ object StapleSetup {
 
     private val COUNTED = setOf(QuantityUnit.PACK, QuantityUnit.TIN, QuantityUnit.BOTTLE, QuantityUnit.BAG, QuantityUnit.UNIT, QuantityUnit.SLICE)
 
+    /** What an "amount" rule can be measured in. */
+    val MEASURES = listOf(QuantityUnit.GRAM, QuantityUnit.KILOGRAM, QuantityUnit.MILLILITRE, QuantityUnit.LITRE)
+
+    fun isCounted(unit: QuantityUnit) = unit in COUNTED
+
+    /**
+     * The form after changing how the staple is tracked. Amounts of one kind make no sense as the other, so the numbers
+     * start again, and an "amount" rule gets a unit that measures something.
+     */
+    fun switchMode(form: StapleForm, mode: StapleRuleMode): StapleForm {
+        if (mode == form.mode) return form
+        val unit = if (mode == StapleRuleMode.QUANTITY && form.unit !in MEASURES) QuantityUnit.GRAM else form.unit
+        return form.copy(mode = mode, unit = unit, threshold = "", target = "")
+    }
+
     /** Where the editor starts for something held in [unit]. The user sees these and can change them before saving. */
     fun suggested(unit: QuantityUnit, name: String, canonicalId: String): StapleRule {
         val counted = unit in COUNTED
@@ -97,13 +112,15 @@ object StapleSetup {
     fun apply(rule: StapleRule, form: StapleForm, now: Long = System.currentTimeMillis()): StapleRule {
         val packs = form.mode == StapleRuleMode.PACK_COUNT
         fun read(text: String) = text.trim().replace(',', '.').toDouble()
+        // A pack rule's unit is what its shopping line says, so it must count things: "3 pack", never "3 litre".
+        val packUnit = (rule.targetUnit ?: rule.thresholdUnit)?.takeIf { it in COUNTED } ?: QuantityUnit.PACK
         return rule.copy(
             displayName = form.name.trim(),
             mode = form.mode,
             thresholdQuantity = if (packs) null else read(form.threshold),
             targetQuantity = if (packs) null else read(form.target),
-            thresholdUnit = if (packs) rule.thresholdUnit ?: QuantityUnit.PACK else form.unit,
-            targetUnit = if (packs) rule.targetUnit ?: QuantityUnit.PACK else form.unit,
+            thresholdUnit = if (packs) packUnit else form.unit,
+            targetUnit = if (packs) packUnit else form.unit,
             thresholdPackCount = if (packs) read(form.threshold).toInt() else null,
             targetPackCount = if (packs) read(form.target).toInt() else null,
             updatedAt = now

@@ -38,6 +38,22 @@ class StapleSetupTest {
         assertEquals(6, draft.rule.targetPackCount)
     }
 
+    @Test fun switchingHowItIsTrackedNeverLeavesAUnitThatDoesNotFit() {
+        val litres = StapleSetup.draftFor(milk, emptyList())
+        val toPacks = StapleSetup.switchMode(StapleSetup.formOf(litres.rule), StapleRuleMode.PACK_COUNT).copy(threshold = "1", target = "3")
+        assertEquals(QuantityUnit.PACK, StapleSetup.apply(litres.rule, toPacks).targetUnit)
+
+        val packs = StapleSetup.newByName().rule
+        val toAmount = StapleSetup.switchMode(StapleSetup.formOf(packs), StapleRuleMode.QUANTITY)
+        assertEquals(QuantityUnit.GRAM, toAmount.unit)
+        assertEquals("", toAmount.threshold)
+    }
+
+    @Test fun aPackRuleKeepsACountingUnitItAlreadyHad() {
+        val tins = StapleSetup.suggested(QuantityUnit.TIN, "Beans", "x")
+        assertEquals(QuantityUnit.TIN, StapleSetup.apply(tins, StapleSetup.formOf(tins).copy(name = "Beans")).targetUnit)
+    }
+
     @Test fun theFormIsCheckedAndApplied() {
         val form = StapleForm("Rice", StapleRuleMode.QUANTITY, QuantityUnit.GRAM, "250", "1000")
         assertNull(StapleSetup.problem(form))

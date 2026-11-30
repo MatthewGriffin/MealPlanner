@@ -19,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.chatgpt_mealplanner.core.model.QuantityUnit
 import com.example.chatgpt_mealplanner.core.model.StapleRuleMode
 import com.example.chatgpt_mealplanner.core.util.StapleDraft
 import com.example.chatgpt_mealplanner.core.util.StapleForm
@@ -59,15 +58,15 @@ fun StapleRuleEditorDialog(
                     label = "Keep track by",
                     options = StapleRuleMode.entries.toTypedArray(),
                     selectedOption = form.mode,
-                    // Amounts of one kind make no sense as the other, so switching starts them again.
-                    onOptionSelected = { if (it != form.mode) form = form.copy(mode = it, threshold = "", target = "") },
+                    onOptionSelected = { form = StapleSetup.switchMode(form, it) },
                     modifier = Modifier.fillMaxWidth(),
                     optionLabel = { if (it == StapleRuleMode.PACK_COUNT) "Number of packs" else "Amount" }
                 )
                 if (!packs) {
                     EnumDropdownSelector(
                         label = "Unit",
-                        options = QuantityUnit.entries.toTypedArray(),
+                        // An older rule measured some other way keeps showing its own unit.
+                        options = (StapleSetup.MEASURES + form.unit).distinct().toTypedArray(),
                         selectedOption = form.unit,
                         onOptionSelected = { form = form.copy(unit = it) },
                         modifier = Modifier.fillMaxWidth(),

@@ -538,36 +538,23 @@ class ShoppingViewModel @Inject constructor(
         if (com.example.chatgpt_mealplanner.core.util.StapleSetup.problem(form) != null) return
         stapleEditorFlow.value = null
         viewModelScope.launch {
-            var rule = draft.rule
-            val itemId = draft.itemId
-            if (itemId != null) {
-                val marked = inventoryDomainService?.setStapleStatus(itemId, true)
-                if (marked is DomainResult.Failure) {
-                    userMessageFlow.value = formatDomainError(marked.error)
-                    return@launch
-                }
-                // Marking the item made (or switched back on) its rule: the user's values go onto that one.
-                stapleRuleRepository.getStapleRuleByCanonicalIngredientId(rule.canonicalIngredientId)?.let {
-                    rule = rule.copy(id = it.id, createdAt = it.createdAt)
-                }
-                draft.replacesRuleId?.let { stapleRuleRepository.deleteStapleRule(it) }
+            val result = stapleActions().save(draft, form)
+            if (result is DomainResult.Failure) {
+                userMessageFlow.value = formatDomainError(result.error)
+                return@launch
             }
-            stapleRuleRepository.saveStapleRule(com.example.chatgpt_mealplanner.core.util.StapleSetup.apply(rule, form).copy(archivedByMerge = false))
             userMessageFlow.value = "Staple rule saved"
             regenerateShoppingList()
         }
     }
 
+    private fun stapleActions() = com.example.chatgpt_mealplanner.core.service.StapleRuleActions(stapleRuleRepository, inventoryDomainService)
+
     private fun deleteStapleRule(ruleId: String) {
         viewModelScope.launch {
-            // The pantry items it was for lose their star too, so nothing looks like a staple without a rule.
             val rule = stapleRuleRepository.observeAllStapleRules().first().firstOrNull { it.id == ruleId }
-            if (rule != null) {
-                inventoryRepository?.getAllItems()?.first().orEmpty()
-                    .filter { it.staple && com.example.chatgpt_mealplanner.core.util.StapleSetup.canonicalIdOf(it) == rule.canonicalIngredientId }
-                    .forEach { inventoryDomainService?.setStapleStatus(it.id, false) }
-            }
-            stapleRuleRepository.deleteStapleRule(ruleId)
+            val pantry = inventoryRepository?.getAllItems()?.first().orEmpty()
+            stapleActions().delete(ruleId, rule?.canonicalIngredientId, pantry)
             userMessageFlow.value = "Staple rule deleted"
             regenerateShoppingList()
         }

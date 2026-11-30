@@ -224,18 +224,24 @@ class ShoppingDomainServiceImpl @Inject constructor(
                 }
 
                 val primaryUnit = stapleRule.targetUnit ?: stapleRule.thresholdUnit ?: QuantityUnit.PACK
+                // Stock that can't be put in the rule's unit isn't guessed at: the raw number would treat 2 packs as 2 litres.
+                val uncomparable = mutableListOf<com.example.chatgpt_mealplanner.core.model.InventoryItem>()
                 val availableLotQuantity = matchingLots.sumOf { lot ->
                     val lotQty = lot.quantity ?: 0.0
-                    UnitConverter.convert(lotQty, lot.quantityUnit ?: primaryUnit, primaryUnit).getOrNull() ?: lotQty
+                    val converted = UnitConverter.convert(lotQty, lot.quantityUnit ?: primaryUnit, primaryUnit, lot.packSize, lot.packSizeUnit).getOrNull()
+                    if (converted == null && lotQty > 0.0 && lot.status != ItemStatus.OUT) uncomparable += lot
+                    converted ?: 0.0
+                }
+                val stapleNote = uncomparable.takeIf { it.isNotEmpty() && stapleRule.mode != StapleRuleMode.PACK_COUNT }?.let { lots ->
+                    val have = lots.joinToString(", ") { "${it.displayName} (${formatStock(it.quantity, it.quantityUnit)})" }
+                    "You have $have, which can't be compared with this staple's ${primaryUnit.name.lowercase()}. Check you have enough, or change the staple rule's unit."
                 }
 
                 var shouldRestock = false
                 var deficit = 0.0
 
                 if (stapleRule.mode == StapleRuleMode.PACK_COUNT) {
-                    val totalPacks = matchingLots.sumOf { lot ->
-                        lot.packCount ?: (if (lot.quantity != null && lot.packSize != null && lot.packSize > 0) (lot.quantity / lot.packSize).toInt() else 1)
-                    }
+                    val totalPacks = matchingLots.sumOf(::packsHeld)
                     val threshPacks = stapleRule.thresholdPackCount ?: 1
                     val targetPacks = stapleRule.targetPackCount ?: threshPacks
 
@@ -274,9 +280,9 @@ class ShoppingDomainServiceImpl @Inject constructor(
                         stapleReserveTopUpQuantity = deficit,
                         expectedFinalInventory = availableLotQuantity,
                         expectedFinalInventoryUnit = primaryUnit,
-                        quantityUncertain = false,
-                        uncertaintyReason = null,
-                        requirementConfidence = RequirementConfidence.EXACT,
+                        quantityUncertain = stapleNote != null,
+                        uncertaintyReason = stapleNote,
+                        requirementConfidence = if (stapleNote != null) RequirementConfidence.APPROXIMATE else RequirementConfidence.EXACT,
                         wasteRisk = wasteRisk
                     )
                     calculatedItems.add(ShoppingListItemWithSources(item, emptyList()))
@@ -460,6 +466,17 @@ class ShoppingDomainServiceImpl @Inject constructor(
             .replace(Regex("[^a-z0-9]+"), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
+
+    /** How many packs one pantry entry is, for staples counted in packs. */
+    private fun packsHeld(lot: com.example.chatgpt_mealplanner.core.model.InventoryItem): Int {
+        val quantity = lot.quantity
+        if (lot.status == ItemStatus.OUT || lot.status == ItemStatus.DISCARDED || (quantity != null && quantity <= 0.0)) return 0
+        lot.packCount?.let { return it }
+        if (quantity != null && lot.packSize != null && lot.packSize > 0) return kotlin.math.ceil(quantity / lot.packSize - 1e-9).toInt()
+        // "3 pack" or "6 items" is already a count. A weight with no pack size is taken to be one pack.
+        val unit = lot.quantityUnit
+        return if (quantity != null && unit != null && unit in UnitConverter.WHOLE_ITEMS) kotlin.math.ceil(quantity - 1e-9).toInt() else 1
+    }
 
     private fun formatStock(quantity: Double?, unit: com.example.chatgpt_mealplanner.core.model.QuantityUnit?): String {
         val q = quantity?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "unknown amount"
