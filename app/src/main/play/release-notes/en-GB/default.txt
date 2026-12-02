@@ -1,4 +1,1 @@
-- Spending: pick any past month, compare it with the month before, and see a 12-month trend and biggest items.
-- Tapping the household sync notification opens the app.
-- The assistant now sees each item's brand and notes, so it stops guessing brands.
-- If it doesn't recognise a pantry item it asks for a photo of the label and remembers what it learns.
+- The message box in chat now wraps long messages onto more lines instead of running off the screen.
