@@ -4,6 +4,7 @@ import com.example.chatgpt_mealplanner.core.util.rethrowIfCancelled
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -127,7 +128,14 @@ class PantrySyncHostService : Service() {
     }
 
     private fun createNotification(): Notification {
+        // Tapping the notification opens the app.
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        val openApp = launch?.let {
+            PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
         return NotificationCompat.Builder(this, channelId)
+            .setContentIntent(openApp)
+            .setAutoCancel(false)
             .setContentTitle("Pantry Household Sync")
             .setContentText("Pantry household sync active")
             .setSmallIcon(android.R.drawable.stat_notify_sync)

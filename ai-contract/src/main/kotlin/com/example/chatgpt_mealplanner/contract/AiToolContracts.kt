@@ -170,7 +170,13 @@ data class InventorySummaryContextDto(
     val isStaple: Boolean = false,
     val status: String = "AVAILABLE",
     /** The inventory category, such as KITS_MIXES for a meal kit or spice kit. */
-    val category: String? = null
+    val category: String? = null,
+    /** The brand the pantry records for this item; null means the pantry does not say. */
+    val brand: String? = null,
+    /** The household's own note on the item, if any. */
+    val notes: String? = null,
+    /** What the household taught the assistant about this item (from its label or ingredients list), if anything. */
+    val savedDetails: String? = null
 )
 
 /** What a meal kit or spice kit's packet says, saved the first time it was read or looked up. */

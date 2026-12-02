@@ -22,9 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
 import javax.inject.Inject
 
 data class RetailerSpendSummary(
@@ -35,10 +32,29 @@ data class RetailerSpendSummary(
 
 data class CategorySpendSummary(
     val category: String,
-    val totalPence: Long
+    val totalPence: Long,
+    /** What the same category came to in the month before, for the change shown beside it. */
+    val previousPence: Long = 0L
 )
 
+/** What was paid in one calendar month ([month] is yyyy-MM). */
+data class MonthSpendTotal(val month: String, val totalPence: Long)
+
+/** One product's spend over the month, with the times it was bought. */
+data class ItemSpendSummary(val name: String, val totalPence: Long, val timesBought: Int)
+
 data class SpendDashboardState(
+    /** The month shown (yyyy-MM). The fields named "thisMonth" below are for this month. */
+    val selectedMonth: String = "",
+    val isCurrentMonth: Boolean = true,
+    /** Months that have receipts, plus this one, newest first, for the month picker. */
+    val availableMonths: List<String> = emptyList(),
+    /** The twelve months up to and including [selectedMonth], oldest first. */
+    val monthlyTotals: List<MonthSpendTotal> = emptyList(),
+    /** The average over the months in [monthlyTotals] that had receipts. */
+    val averageMonthPence: Long = 0L,
+    val receiptCount: Int = 0,
+    val topItems: List<ItemSpendSummary> = emptyList(),
     val thisMonthNetPaidPence: Long = 0L,
     val lastMonthNetPaidPence: Long = 0L,
     val percentageChange: Double = 0.0,
@@ -51,6 +67,8 @@ data class SpendDashboardState(
     val retailerBreakdown: List<RetailerSpendSummary> = emptyList(),
     val categoryBreakdown: List<CategorySpendSummary> = emptyList()
 )
+
+private const val TOP_ITEMS_SHOWN = 8
 
 enum class ReceiptLinkType { INVENTORY, SHOPPING_LIST }
 
@@ -89,6 +107,9 @@ class ReceiptSpendViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(ReceiptSpendUiState())
     val uiState: StateFlow<ReceiptSpendUiState> = _uiState.asStateFlow()
+
+    private var allSpends: List<com.example.chatgpt_mealplanner.core.database.entity.ReceiptSpendEntity> = emptyList()
+    private var selectedMonth: java.time.YearMonth? = null
 
     init {
         loadSpendDashboard()
@@ -166,79 +187,122 @@ class ReceiptSpendViewModel @Inject constructor(
     private fun loadSpendDashboard() {
         viewModelScope.launch {
             receiptSpendDao.observeAllReceiptSpends().collect { spends ->
-                val now = Calendar.getInstance()
-                val currentMonthStr = SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(now.time)
+                allSpends = spends
+                refreshDashboard()
+            }
+        }
+    }
 
-                now.add(Calendar.MONTH, -1)
-                val lastMonthStr = SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(now.time)
+    /** Shows a month's spending (yyyy-MM); the month picker and the arrows call this. */
+    fun selectMonth(month: String) {
+        val parsed = runCatching { java.time.YearMonth.parse(month) }.getOrNull() ?: return
+        selectedMonth = parsed
+        viewModelScope.launch { refreshDashboard() }
+    }
 
-                // Money in different currencies is never added together: show the currency used most this month (the phone's own on a tie).
-                val monthSpends = spends.filter { it.purchasedAt.startsWith(currentMonthStr) || it.purchasedAt.startsWith(lastMonthStr) }
-                val phoneCurrency = com.example.chatgpt_mealplanner.core.util.MoneyFormat.defaultCurrencyCode()
-                val currencyCode = monthSpends.groupingBy { it.currencyCode }.eachCount()
-                    .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { it.key == phoneCurrency })
-                    .firstOrNull()?.key ?: phoneCurrency
-                val otherCurrencyReceipts = monthSpends.count { it.currencyCode != currencyCode }
-                val thisMonthSpends = spends.filter { it.currencyCode == currencyCode && it.purchasedAt.startsWith(currentMonthStr) }
-                val lastMonthSpends = spends.filter { it.currencyCode == currencyCode && it.purchasedAt.startsWith(lastMonthStr) }
+    private class MonthDetail(
+        val gross: Long, val savings: Long, val unrecognised: Long,
+        val categories: Map<String, Long>, val items: Map<String, Pair<Long, Int>>
+    )
 
-                val thisMonthNetPaid = thisMonthSpends.sumOf { it.totalMinorPence }
-                val lastMonthNetPaid = lastMonthSpends.sumOf { it.totalMinorPence }
-
-                val pctChange = if (lastMonthNetPaid > 0) {
-                    ((thisMonthNetPaid - lastMonthNetPaid).toDouble() / lastMonthNetPaid) * 100.0
-                } else 0.0
-
-                val retailerGroups = thisMonthSpends.groupBy { it.retailerId }
-                    .map { (ret, list) -> RetailerSpendSummary(ret, list.sumOf { it.totalMinorPence }, list.size) }
-
-                var thisMonthGrossItems = 0L
-                var thisMonthSavings = 0L
-                var thisMonthUnrecognisedGross = 0L
-                val categoryPenceMap = mutableMapOf<String, Long>()
-
-                thisMonthSpends.forEach { spend ->
-                    val items = receiptSpendDao.getItemsForSpend(spend.id).filter { !it.isDiscount }
-                    val recognisedGrossItemSpend = items.sumOf { it.lineAmountMinorPence }
-                    val unallocatedReceiptWideSavings = spend.discountMinorPence
-                    val explicitGrossTotal = spend.subtotalMinorPence ?: (spend.totalMinorPence + unallocatedReceiptWideSavings)
-
-                    val unrecognisedGrossSpend = maxOf(0L, explicitGrossTotal - recognisedGrossItemSpend)
-
-                    thisMonthGrossItems += recognisedGrossItemSpend
-                    thisMonthSavings += unallocatedReceiptWideSavings
-                    thisMonthUnrecognisedGross += unrecognisedGrossSpend
-
-                    items.forEach { item ->
-                        val catName = ReceiptSpendCategory.fromName(item.category).displayName
-                        categoryPenceMap[catName] = (categoryPenceMap[catName] ?: 0L) + item.lineAmountMinorPence
-                    }
-
-                    if (unrecognisedGrossSpend > 0L) {
-                        val uncatName = ReceiptSpendCategory.UNCATEGORISED.displayName
-                        categoryPenceMap[uncatName] = (categoryPenceMap[uncatName] ?: 0L) + unrecognisedGrossSpend
-                    }
-                }
-
-                val catGroups = categoryPenceMap.map { (catName, pence) -> CategorySpendSummary(catName, pence) }
-
-                _uiState.update {
-                    it.copy(
-                        dashboardState = SpendDashboardState(
-                            thisMonthNetPaidPence = thisMonthNetPaid,
-                            lastMonthNetPaidPence = lastMonthNetPaid,
-                            percentageChange = pctChange,
-                            thisMonthGrossItemsPence = thisMonthGrossItems,
-                            thisMonthSavingsPence = thisMonthSavings,
-                            thisMonthUnrecognisedGrossPence = thisMonthUnrecognisedGross,
-                            currencyCode = currencyCode,
-                            otherCurrencyReceipts = otherCurrencyReceipts,
-                            retailerBreakdown = retailerGroups,
-                            categoryBreakdown = catGroups
-                        )
-                    )
+    private suspend fun monthDetail(spends: List<com.example.chatgpt_mealplanner.core.database.entity.ReceiptSpendEntity>): MonthDetail {
+        var gross = 0L
+        var savings = 0L
+        var unrecognised = 0L
+        val categories = mutableMapOf<String, Long>()
+        val itemTotals = mutableMapOf<String, Pair<Long, Int>>()
+        spends.forEach { spend ->
+            val items = receiptSpendDao.getItemsForSpend(spend.id).filter { !it.isDiscount }
+            val recognisedGross = items.sumOf { it.lineAmountMinorPence }
+            val explicitGross = spend.subtotalMinorPence ?: (spend.totalMinorPence + spend.discountMinorPence)
+            val unrecognisedGross = maxOf(0L, explicitGross - recognisedGross)
+            gross += recognisedGross
+            savings += spend.discountMinorPence
+            unrecognised += unrecognisedGross
+            items.forEach { item ->
+                val cat = ReceiptSpendCategory.fromName(item.category).displayName
+                categories[cat] = (categories[cat] ?: 0L) + item.lineAmountMinorPence
+                val name = item.normalizedDescription.ifBlank { item.rawDescription }.trim()
+                if (name.isNotEmpty()) {
+                    val (total, times) = itemTotals[name] ?: (0L to 0)
+                    itemTotals[name] = (total + item.lineAmountMinorPence) to (times + maxOf(1, item.quantity))
                 }
             }
+            if (unrecognisedGross > 0L) {
+                val uncat = ReceiptSpendCategory.UNCATEGORISED.displayName
+                categories[uncat] = (categories[uncat] ?: 0L) + unrecognisedGross
+            }
+        }
+        return MonthDetail(gross, savings, unrecognised, categories, itemTotals)
+    }
+
+    private suspend fun refreshDashboard() {
+        val spends = allSpends
+        val currentMonth = java.time.YearMonth.now()
+        val month = selectedMonth ?: currentMonth
+        val previous = month.minusMonths(1)
+        val monthKey = month.toString()
+        val previousKey = previous.toString()
+
+        // Money in different currencies is never added together: show the currency used most in the two months (the phone's own on a tie).
+        val monthSpends = spends.filter { it.purchasedAt.startsWith(monthKey) || it.purchasedAt.startsWith(previousKey) }
+        val phoneCurrency = com.example.chatgpt_mealplanner.core.util.MoneyFormat.defaultCurrencyCode()
+        val currencyCode = monthSpends.groupingBy { it.currencyCode }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { it.key == phoneCurrency })
+            .firstOrNull()?.key ?: phoneCurrency
+        val otherCurrencyReceipts = monthSpends.count { it.currencyCode != currencyCode }
+        val inCurrency = spends.filter { it.currencyCode == currencyCode }
+        val thisMonthSpends = inCurrency.filter { it.purchasedAt.startsWith(monthKey) }
+        val lastMonthSpends = inCurrency.filter { it.purchasedAt.startsWith(previousKey) }
+
+        val thisMonthNetPaid = thisMonthSpends.sumOf { it.totalMinorPence }
+        val lastMonthNetPaid = lastMonthSpends.sumOf { it.totalMinorPence }
+        val pctChange = if (lastMonthNetPaid > 0) {
+            ((thisMonthNetPaid - lastMonthNetPaid).toDouble() / lastMonthNetPaid) * 100.0
+        } else 0.0
+
+        val retailerGroups = thisMonthSpends.groupBy { it.retailerId }
+            .map { (ret, list) -> RetailerSpendSummary(ret, list.sumOf { it.totalMinorPence }, list.size) }
+            .sortedByDescending { it.totalPence }
+
+        val detail = monthDetail(thisMonthSpends)
+        val previousCategories = monthDetail(lastMonthSpends).categories
+        val catGroups = detail.categories.map { (name, pence) -> CategorySpendSummary(name, pence, previousCategories[name] ?: 0L) }
+            .sortedByDescending { it.totalPence }
+        val topItems = detail.items.map { (name, v) -> ItemSpendSummary(name, v.first, v.second) }
+            .sortedByDescending { it.totalPence }.take(TOP_ITEMS_SHOWN)
+
+        val totalsByMonth = inCurrency.groupBy { it.purchasedAt.take(7) }.mapValues { (_, list) -> list.sumOf { it.totalMinorPence } }
+        val monthlyTotals = (11 downTo 0).map { back ->
+            val m = month.minusMonths(back.toLong()).toString()
+            MonthSpendTotal(m, totalsByMonth[m] ?: 0L)
+        }
+        val monthsWithSpend = monthlyTotals.filter { it.totalPence > 0 }
+        val available = (spends.map { it.purchasedAt.take(7) }.filter { it.length == 7 } + currentMonth.toString() + monthKey)
+            .distinct().sortedDescending()
+
+        _uiState.update {
+            it.copy(
+                dashboardState = SpendDashboardState(
+                    selectedMonth = monthKey,
+                    isCurrentMonth = month == currentMonth,
+                    availableMonths = available,
+                    monthlyTotals = monthlyTotals,
+                    averageMonthPence = if (monthsWithSpend.isEmpty()) 0L else monthsWithSpend.sumOf { m -> m.totalPence } / monthsWithSpend.size,
+                    receiptCount = thisMonthSpends.size,
+                    topItems = topItems,
+                    thisMonthNetPaidPence = thisMonthNetPaid,
+                    lastMonthNetPaidPence = lastMonthNetPaid,
+                    percentageChange = pctChange,
+                    thisMonthGrossItemsPence = detail.gross,
+                    thisMonthSavingsPence = detail.savings,
+                    thisMonthUnrecognisedGrossPence = detail.unrecognised,
+                    currencyCode = currencyCode,
+                    otherCurrencyReceipts = otherCurrencyReceipts,
+                    retailerBreakdown = retailerGroups,
+                    categoryBreakdown = catGroups
+                )
+            )
         }
     }
 

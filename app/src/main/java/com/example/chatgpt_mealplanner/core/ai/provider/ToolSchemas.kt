@@ -142,7 +142,7 @@ internal object ToolSchemas {
                 string("searchQuery", "Optional item search query")
             }
             AiToolId.DELETE_ALL_INVENTORY -> boolean("confirmBulkDelete", "Explicit confirmation flag for bulk delete")
-            AiToolId.REQUEST_KIT_PACKET -> string("kitName", "The kit's name exactly as it appears in the household's inventory")
+            AiToolId.REQUEST_KIT_PACKET -> string("kitName", "The item's name exactly as it appears in the household's inventory (a kit, or any item you don't recognise)")
             AiToolId.FETCH_RECIPE_PAGE -> string("url", "The web address the user gave you")
             AiToolId.GET_SAVED_RECIPE -> string("title", "The recipe's title exactly as listed in savedRecipes")
             AiToolId.SAVE_RECIPE -> {
@@ -153,8 +153,8 @@ internal object ToolSchemas {
                 string("sourceNote", "For URL, the page address; for PHOTO, the book name and page if known; otherwise leave out")
             }
             AiToolId.SAVE_KIT_INSTRUCTIONS -> {
-                string("kitName", "The kit's name exactly as it appears in the household's inventory, such as \"Old El Paso Fajita Kit\"")
-                string("instructions", "What is in the kit, what else the packet says to add (with amounts), and the cooking steps with times, as the packet gives them")
+                string("kitName", "The item's name exactly as it appears in the household's inventory, such as \"Old El Paso Fajita Kit\" or an item you did not recognise")
+                string("instructions", "For a kit: what is in it, what else the packet says to add (with amounts), and the cooking steps with times, as the packet gives them. For any other item: what it is, its ingredients as the label lists them, allergens, and how it is used")
                 choice("source", "Where the instructions came from", listOf("PHOTO", "WEB", "USER"))
                 string("sourceNote", "For WEB, the page URL the instructions came from; otherwise leave out")
             }

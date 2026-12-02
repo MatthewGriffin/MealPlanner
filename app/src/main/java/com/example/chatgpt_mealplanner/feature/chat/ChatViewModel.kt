@@ -490,7 +490,7 @@ class ChatViewModel @Inject constructor(
             recipe && kitName.isNullOrBlank() -> "Here is a recipe. Please read it and save it to my recipes."
             recipe -> "Here is my \"$kitName\" recipe again. Please read it and save it, replacing the one you have."
             kitName.isNullOrBlank() -> "Here is the packet."
-            else -> "Here are the instructions from the packet of my $kitName."
+            else -> "Here is the packet or label of my $kitName."
         }
         val what = if (recipe) "recipe" else "packet"
         val pages = packet.imagesJpegBase64.size

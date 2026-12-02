@@ -403,8 +403,8 @@ fun ChatScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Instructions needed for $kit", style = MaterialTheme.typography.titleSmall)
-                        Text("Scan the packet, or paste its instructions into the message box.", style = MaterialTheme.typography.bodySmall)
+                        Text("Photo needed for $kit", style = MaterialTheme.typography.titleSmall)
+                        Text("Scan the packet or label (ingredients list or description), or type what it is in the message box.", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { onEvent(ChatUiEvent.OpenPacketScan(kit)) }, modifier = Modifier.testTag("scan-packet-button")) { Text("Scan packet") }
                             TextButton(onClick = { onEvent(ChatUiEvent.DismissKitPacketRequest) }) { Text("Not now") }

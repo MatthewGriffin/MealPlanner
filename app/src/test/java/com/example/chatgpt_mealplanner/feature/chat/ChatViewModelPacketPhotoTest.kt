@@ -102,11 +102,11 @@ class ChatViewModelPacketPhotoTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         val last = sent.single().messages.last()
-        assertTrue(last.content.startsWith("Here are the instructions from the packet of my Fajita Kit."))
+        assertTrue(last.content.startsWith("Here is the packet or label of my Fajita Kit."))
         assertEquals(listOf("QUJD", "REVG"), last.imagesJpegBase64)
         // The chat shows a short note, never the pictures.
         val shown = chatDao.observeMessagesForConversation("default_conversation").first().last { it.role == "USER" }
-        assertEquals("Here are the instructions from the packet of my Fajita Kit.\n(2 photos of the packet sent for Claude to read)", shown.content)
+        assertEquals("Here is the packet or label of my Fajita Kit.\n(2 photos of the packet sent for Claude to read)", shown.content)
     }
 
     @Test
