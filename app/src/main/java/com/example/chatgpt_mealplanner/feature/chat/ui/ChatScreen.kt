@@ -444,7 +444,9 @@ fun ChatScreen(
                     value = uiState.userMessageText,
                     onValueChange = { onEvent(ChatUiEvent.UpdateMessageText(it)) },
                     placeholder = { Text("Ask about meals or stock", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
-                    singleLine = true,
+                    // Long messages wrap onto more lines (and scroll inside the box) instead of running off one line.
+                    minLines = 1,
+                    maxLines = 5,
                     keyboardOptions = KeyboardOptions(
                         imeAction = ImeAction.Send
                     ),
