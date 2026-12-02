@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -471,6 +476,11 @@ fun ReceiptSpendScreen(
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("Monthly Grocery Spend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.height(8.dp))
+                            MonthSelector(
+                                dashboard = uiState.dashboardState,
+                                onSelect = { viewModel.selectMonth(it) }
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
                             if (uiState.dashboardState.otherCurrencyReceipts > 0) {
                                 Text(
                                     "${uiState.dashboardState.otherCurrencyReceipts} receipt(s) in other currencies are not included in these totals.",
@@ -483,7 +493,7 @@ fun ReceiptSpendScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("Net Paid (This Month)", style = MaterialTheme.typography.labelMedium)
+                                    Text(if (uiState.dashboardState.isCurrentMonth) "Net Paid (This Month)" else "Net Paid (${monthTitle(uiState.dashboardState.selectedMonth)})", style = MaterialTheme.typography.labelMedium)
                                     Text(
                                         com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(uiState.dashboardState.thisMonthNetPaidPence, uiState.dashboardState.currencyCode),
                                         style = MaterialTheme.typography.headlineMedium,
@@ -492,14 +502,14 @@ fun ReceiptSpendScreen(
                                     )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("Last Month: ${com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(uiState.dashboardState.lastMonthNetPaidPence, uiState.dashboardState.currencyCode)}", style = MaterialTheme.typography.bodySmall)
+                                    Text("Month before: ${com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(uiState.dashboardState.lastMonthNetPaidPence, uiState.dashboardState.currencyCode)}", style = MaterialTheme.typography.bodySmall)
                                     Text("Gross Items: ${com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(uiState.dashboardState.thisMonthGrossItemsPence, uiState.dashboardState.currencyCode)}", style = MaterialTheme.typography.bodySmall)
                                     Text("Savings: -${com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(uiState.dashboardState.thisMonthSavingsPence, uiState.dashboardState.currencyCode)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             val pctText = if (uiState.dashboardState.percentageChange >= 0) "+${"%.1f".format(uiState.dashboardState.percentageChange)}%" else "${"%.1f".format(uiState.dashboardState.percentageChange)}%"
-                            Text("Spend Change: $pctText vs last month", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("Spend Change: $pctText vs the month before" + " · ${uiState.dashboardState.receiptCount} ${if (uiState.dashboardState.receiptCount == 1) "receipt" else "receipts"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
 
@@ -592,7 +602,37 @@ fun ReceiptSpendScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(cat.category, fontWeight = FontWeight.Bold)
-                                Text("${com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(cat.totalPence, uiState.dashboardState.currencyCode)}" + " (${"%.1f".format(pct)}%)")
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("${com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(cat.totalPence, uiState.dashboardState.currencyCode)}" + " (${"%.1f".format(pct)}%)")
+                                    if (cat.previousPence > 0L) {
+                                        val diff = cat.totalPence - cat.previousPence
+                                        val money = com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(kotlin.math.abs(diff), uiState.dashboardState.currencyCode)
+                                        Text(
+                                            (if (diff >= 0) "+" else "-") + money + " vs month before",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.dashboardState.categoryBreakdown.isEmpty()) {
+                        Text("No receipts for this month.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    if (uiState.dashboardState.topItems.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text("Biggest Items", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        uiState.dashboardState.topItems.forEach { item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(item.name + if (item.timesBought > 1) " ×${item.timesBought}" else "", modifier = Modifier.weight(1f))
+                                Text(com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(item.totalPence, uiState.dashboardState.currencyCode))
                             }
                         }
                     }
@@ -617,9 +657,73 @@ fun ReceiptSpendScreen(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text("Month by Month", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "The 12 months up to ${monthTitle(uiState.dashboardState.selectedMonth)}. Tap a month to open it." +
+                            if (uiState.dashboardState.averageMonthPence > 0L) " Average in months with receipts: ${com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(uiState.dashboardState.averageMonthPence, uiState.dashboardState.currencyCode)}." else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val maxTotal = uiState.dashboardState.monthlyTotals.maxOfOrNull { it.totalPence }?.takeIf { it > 0L } ?: 1L
+                    uiState.dashboardState.monthlyTotals.reversed().forEach { m ->
+                        val chosen = m.month == uiState.dashboardState.selectedMonth
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { viewModel.selectMonth(m.month) }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(monthTitle(m.month, short = true), modifier = Modifier.width(76.dp), fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal)
+                            Box(modifier = Modifier.weight(1f).height(14.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth((m.totalPence.toFloat() / maxTotal).coerceIn(0f, 1f))
+                                        .height(14.dp)
+                                        .background(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                                )
+                            }
+                            Text(
+                                if (m.totalPence > 0L) com.example.chatgpt_mealplanner.core.util.MoneyFormat.format(m.totalPence, uiState.dashboardState.currencyCode) else "—",
+                                modifier = Modifier.width(88.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
+    }
+}
+
+/** "March 2026", or "Mar 2026" when [short]. [month] is yyyy-MM. */
+private fun monthTitle(month: String, short: Boolean = false): String {
+    val ym = runCatching { java.time.YearMonth.parse(month) }.getOrNull() ?: return month
+    val style = if (short) java.time.format.TextStyle.SHORT else java.time.format.TextStyle.FULL
+    return ym.month.getDisplayName(style, java.util.Locale.getDefault()) + " " + ym.year
+}
+
+/** Previous and next arrows with a dropdown of the months that have receipts. */
+@Composable
+private fun MonthSelector(dashboard: SpendDashboardState, onSelect: (String) -> Unit) {
+    if (dashboard.selectedMonth.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val ym = runCatching { java.time.YearMonth.parse(dashboard.selectedMonth) }.getOrNull() ?: return
+    val newest = java.time.YearMonth.now()
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = { onSelect(ym.minusMonths(1).toString()) }, modifier = Modifier.testTag("spend-month-previous")) { Text("‹ Previous") }
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.testTag("spend-month-picker")) { Text(monthTitle(dashboard.selectedMonth)) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                dashboard.availableMonths.forEach { m ->
+                    DropdownMenuItem(text = { Text(monthTitle(m)) }, onClick = { open = false; onSelect(m) })
+                }
+            }
+        }
+        TextButton(onClick = { onSelect(ym.plusMonths(1).toString()) }, enabled = ym < newest, modifier = Modifier.testTag("spend-month-next")) { Text("Next ›") }
     }
 }
 

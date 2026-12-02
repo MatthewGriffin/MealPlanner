@@ -57,6 +57,17 @@ class AiContextBuilder @Inject constructor(
         }
     }
 
+    /** Everything the household has taught the assistant about an item, keyed by the normalised name. */
+    private suspend fun savedItemDetails(): Map<String, String> =
+        kitInstructionDao?.getAll().orEmpty().associate { it.normalizedName to it.instructions.take(MAX_DETAIL_CHARS) }
+
+    /** Saved details match an item by its exact name (display or canonical): a loose match would give "oil" the details of "olive oil". */
+    private fun savedDetailsFor(item: com.example.chatgpt_mealplanner.core.model.InventoryItem, saved: Map<String, String>): String? {
+        if (saved.isEmpty()) return null
+        val names = listOf(item.displayName, item.canonicalName).map { com.example.chatgpt_mealplanner.core.database.entity.normalizeKitName(it) }
+        return names.firstNotNullOfOrNull { saved[it] }
+    }
+
     suspend fun buildContextPayload(conversationId: String = ""): AiContextPayload {
         val today = LocalDate.now()
         val todayStr = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
@@ -110,6 +121,7 @@ class AiContextBuilder @Inject constructor(
         val knownNames = inventoryDao.getAllItems().first().map { it.toDomainModel() }
             .filter { it.status == com.example.chatgpt_mealplanner.core.model.ItemStatus.OUT }
             .map { it.displayName }.distinct().take(MAX_KNOWN_NAMES)
+        val savedDetails = savedItemDetails()
         val usableInventoryDtos = usableInventoryEntities.map {
             InventorySummaryContextDto(
                 canonicalIngredientId = it.canonicalIngredientId,
@@ -119,7 +131,10 @@ class AiContextBuilder @Inject constructor(
                 storageLocation = it.storageLocation.name,
                 isStaple = it.staple,
                 status = it.status.name,
-                category = it.category.name
+                category = it.category.name,
+                brand = it.brand?.trim()?.takeIf { b -> b.isNotEmpty() },
+                notes = it.notes?.trim()?.takeIf { n -> n.isNotEmpty() && com.example.chatgpt_mealplanner.core.util.LeftoverMeals.sourceMealId(n) == null }?.take(MAX_NOTE_CHARS),
+                savedDetails = if (it.category == com.example.chatgpt_mealplanner.core.model.FoodCategory.KITS_MIXES) null else savedDetailsFor(it, savedDetails)
             )
         }
 
@@ -200,6 +215,8 @@ class AiContextBuilder @Inject constructor(
     }
 
     private companion object {
+        const val MAX_NOTE_CHARS = 200
+        const val MAX_DETAIL_CHARS = 1200
         const val MAX_RATINGS_READ = 200
         const val MAX_RATED_TITLES_SENT = 15
     }
