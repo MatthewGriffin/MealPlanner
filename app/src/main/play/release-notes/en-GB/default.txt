@@ -1,6 +1,4 @@
-- Add and edit staples; marking one opens its rule. Fixed staple stock counting.
-- Search when picking pantry or shopping list items.
-- New Shop map shows what was learned on shopping trips.
-- Weekly plan requests such as "a weeks plan" move on after each save.
-- A post or screenshot with only a recipe idea can now become a recipe. Reddit links use the title in the address.
-- History: long titles no longer squash "Cooked".
+- Spending: pick any past month, compare it with the month before, and see a 12-month trend and biggest items.
+- Tapping the household sync notification opens the app.
+- The assistant now sees each item's brand and notes, so it stops guessing brands.
+- If it doesn't recognise a pantry item it asks for a photo of the label and remembers what it learns.
