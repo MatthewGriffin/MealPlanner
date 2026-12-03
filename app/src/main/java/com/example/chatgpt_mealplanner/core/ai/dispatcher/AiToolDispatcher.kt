@@ -487,19 +487,23 @@ class AiToolDispatcher @Inject constructor(
         return DomainResult.Success(AiToolPayload.MealDetailsPayload(dto))
     }
 
-    private suspend fun handleGetAvailableLeftovers(): DomainResult<AiToolPayload> {
-        val leftovers = leftoverDao.observeAvailableLeftovers().first()
+    /** Cooked-batch portions kept in the pantry as "Leftover ..." items: the single record of what is left. */
+    private suspend fun pantryLeftovers() = inventoryDao.getAllItemsSync().map { it.toDomainModel() }.filter {
+        com.example.chatgpt_mealplanner.core.util.LeftoverMeals.sourceMealId(it.notes) != null &&
+            it.status != com.example.chatgpt_mealplanner.core.model.ItemStatus.OUT &&
+            it.status != com.example.chatgpt_mealplanner.core.model.ItemStatus.DISCARDED
+    }
 
-        val dtos = leftovers.map { leftover ->
+    private suspend fun handleGetAvailableLeftovers(): DomainResult<AiToolPayload> {
+        val dtos = pantryLeftovers().map { item ->
             LeftoverAiDto(
-                id = leftover.id,
-                name = leftover.name,
-                remainingPortions = leftover.portions,
-                storageLocation = leftover.storageLocation.name,
-                useByDate = leftover.consumeByDate
+                id = item.id,
+                name = item.displayName.removePrefix("Leftover ").trim(),
+                remainingPortions = (item.quantity ?: 0.0).toInt(),
+                storageLocation = item.storageLocation.name,
+                useByDate = item.useByDate
             )
         }
-
         return DomainResult.Success(AiToolPayload.LeftoverListPayload(dtos))
     }
 
@@ -509,17 +513,20 @@ class AiToolDispatcher @Inject constructor(
         if (portions < 0) return DomainResult.Failure(DomainError.InvalidQuantity(portions.toDouble()))
         val id = extractStringArg(argsJson, "leftoverId")?.trim()?.ifBlank { null }
         val name = extractStringArg(argsJson, "name")?.trim()?.ifBlank { null }
-        val available = leftoverDao.observeAvailableLeftovers().first()
+        val available = pantryLeftovers()
+        fun label(i: com.example.chatgpt_mealplanner.core.model.InventoryItem) = i.displayName.removePrefix("Leftover ").trim()
         val target = if (id != null) available.firstOrNull { it.id == id } else {
-            val matches = available.filter { name != null && it.name.contains(name, ignoreCase = true) }
+            val matches = available.filter { name != null && label(it).contains(name, ignoreCase = true) }
             matches.singleOrNull()
                 ?: return DomainResult.Failure(DomainError.TransactionFailed(
                     if (matches.isEmpty()) "No available leftovers match '$name'. Call get_available_leftovers."
-                    else "Several leftovers match '$name': ${matches.joinToString { it.name }}. Use leftoverId."))
+                    else "Several leftovers match '$name': ${matches.joinToString { label(it) }}. Use leftoverId."))
         } ?: return DomainResult.Failure(DomainError.ItemNotFound(id ?: ""))
-        return when (val result = mealDomainService.setLeftoverPortions(target.id, portions)) {
-            is DomainResult.Success -> DomainResult.Success(AiToolPayload.TextPayload("{\"updated\":true,\"name\":${json.encodeToString(target.name)},\"portions\":$portions}"))
-            is DomainResult.Failure -> result
+        val result = if (portions == 0) inventoryDomainService.markAsOut(target.id)
+        else inventoryDomainService.recordUserCorrection(target.id, portions.toDouble(), com.example.chatgpt_mealplanner.core.model.QuantityUnit.PORTION, com.example.chatgpt_mealplanner.core.model.QuantityConfidence.EXACT)
+        return when (result) {
+            is DomainResult.Success -> DomainResult.Success(AiToolPayload.TextPayload("{\"updated\":true,\"name\":${json.encodeToString(label(target))},\"portions\":$portions}"))
+            is DomainResult.Failure -> DomainResult.Failure(result.error)
         }
     }
 

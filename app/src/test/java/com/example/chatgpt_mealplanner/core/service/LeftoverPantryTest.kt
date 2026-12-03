@@ -48,6 +48,9 @@ class LeftoverPantryTest {
         assertEquals(QuantityUnit.PORTION, item.quantityUnit)
         assertEquals(FoodCategory.READY_MEALS, item.category)
         assertEquals("m1", LeftoverMeals.sourceMealId(item.notes))
+        // Chilled cooked food is flagged to be used first, two days after cooking.
+        assertEquals(com.example.chatgpt_mealplanner.core.model.ItemStatus.USE_SOON, item.status)
+        assertEquals("2026-11-18", item.useByDate)
     }
 
     @Test

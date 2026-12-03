@@ -100,15 +100,18 @@ class AiContextBuilder @Inject constructor(
             )
         }
 
-        val leftoversEntities = leftoverDao.observeAvailableLeftovers().first()
-        val leftoverDtos = leftoversEntities.map {
-            LeftoverContextDto(
-                name = it.name,
-                portions = it.portions,
-                storageLocation = it.storageLocation.name,
-                useByDate = it.consumeByDate
-            )
-        }
+        // Leftovers live in the pantry as "Leftover ..." items, so eating one anywhere (a plan day, the pantry) shows here.
+        val leftoverDtos = inventoryDao.getAllItems().first().map { it.toDomainModel() }
+            .filter { com.example.chatgpt_mealplanner.core.util.LeftoverMeals.sourceMealId(it.notes) != null }
+            .filter { it.status != com.example.chatgpt_mealplanner.core.model.ItemStatus.OUT && it.status != com.example.chatgpt_mealplanner.core.model.ItemStatus.DISCARDED }
+            .map {
+                LeftoverContextDto(
+                    name = it.displayName.removePrefix("Leftover ").trim(),
+                    portions = (it.quantity ?: 0.0).toInt(),
+                    storageLocation = it.storageLocation.name,
+                    useByDate = it.useByDate
+                )
+            }
 
         val usableInventoryEntities = inventoryDao.getAllItems().first()
             .map { it.toDomainModel() }

@@ -194,13 +194,6 @@ fun MealPlannerScreen(
                                 )
                             }
                         }
-                        MealPlannerTab.LEFTOVERS -> {
-                            LeftoversScreen(
-                                leftovers = uiState.leftovers,
-                                onConsumePortion = { id, qty -> onEvent(MealPlannerUiEvent.ConsumeLeftover(id, qty)) },
-                                onDiscardLeftover = { id -> onEvent(MealPlannerUiEvent.DiscardLeftover(id)) }
-                            )
-                        }
                         MealPlannerTab.HISTORY -> {
                             MealHistoryScreen(
                                 recentCookedMeals = uiState.recentCookedMeals,

@@ -2,7 +2,6 @@ package com.example.chatgpt_mealplanner.feature.mealplanner
 
 import com.example.chatgpt_mealplanner.core.model.ActualIngredientOverride
 import com.example.chatgpt_mealplanner.core.model.IngredientSubstitution
-import com.example.chatgpt_mealplanner.core.model.Leftover
 import com.example.chatgpt_mealplanner.core.model.Meal
 import com.example.chatgpt_mealplanner.core.model.MealIngredient
 import com.example.chatgpt_mealplanner.core.model.MealWithIngredients
@@ -11,13 +10,11 @@ import com.example.chatgpt_mealplanner.core.database.entity.MealChangeRequestEnt
 
 enum class MealPlannerTab(val displayName: String) {
     PLANNER("Meal Plan"),
-    LEFTOVERS("Leftovers"),
     HISTORY("History")
 }
 
 data class MealPlannerUiState(
     val mealsForSelectedDate: List<MealWithIngredients> = emptyList(),
-    val leftovers: List<Leftover> = emptyList(),
     val recentCookedMeals: List<MealWithIngredients> = emptyList(),
     val allChangeRequests: List<com.example.chatgpt_mealplanner.core.database.entity.MealChangeRequestEntity> = emptyList(),
     val isFollower: Boolean = false,
@@ -58,7 +55,5 @@ sealed interface MealPlannerUiEvent {
     data class CancelMeal(val mealId: String) : MealPlannerUiEvent
     object DismissCookDialog : MealPlannerUiEvent
     object DismissAddEditDialog : MealPlannerUiEvent
-    data class ConsumeLeftover(val leftoverId: String, val portions: Int = 1) : MealPlannerUiEvent
-    data class DiscardLeftover(val leftoverId: String) : MealPlannerUiEvent
     object ClearUserMessage : MealPlannerUiEvent
 }

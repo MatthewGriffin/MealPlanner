@@ -7,12 +7,10 @@ import com.example.chatgpt_mealplanner.core.model.ActualIngredientOverride
 import com.example.chatgpt_mealplanner.core.model.DomainError
 import com.example.chatgpt_mealplanner.core.model.DomainResult
 import com.example.chatgpt_mealplanner.core.model.IngredientSubstitution
-import com.example.chatgpt_mealplanner.core.model.Leftover
 import com.example.chatgpt_mealplanner.core.model.Meal
 import com.example.chatgpt_mealplanner.core.model.MealIngredient
 import com.example.chatgpt_mealplanner.core.model.MealWithIngredients
 import com.example.chatgpt_mealplanner.core.model.StorageLocation
-import com.example.chatgpt_mealplanner.core.repository.LeftoverRepository
 import com.example.chatgpt_mealplanner.core.repository.MealChangeRequestRepository
 import com.example.chatgpt_mealplanner.core.repository.MealRepository
 import com.example.chatgpt_mealplanner.core.service.MealDomainService
@@ -42,7 +40,6 @@ import javax.inject.Inject
 class MealPlannerViewModel @Inject constructor(
     private val mealDomainService: MealDomainService,
     private val mealRepository: MealRepository,
-    leftoverRepository: LeftoverRepository,
     private val mealChangeRequestRepository: MealChangeRequestRepository,
     private val appRoleResolver: AppRoleResolver,
     @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context? = null,
@@ -89,8 +86,6 @@ class MealPlannerViewModel @Inject constructor(
             }
     }
 
-    private val availableLeftoversFlow = leftoverRepository.observeAvailableLeftovers()
-
     private val recentCookedRefreshFlow = MutableStateFlow(0)
 
     private val recentCookedMealsFlow = recentCookedRefreshFlow.flatMapLatest {
@@ -104,7 +99,6 @@ class MealPlannerViewModel @Inject constructor(
         selectedDateFlow,
         activeTabFlow,
         mealsForSelectedDateFlow,
-        availableLeftoversFlow,
         recentCookedMealsFlow,
         userMessageFlow,
         isLoadingFlow,
@@ -118,14 +112,13 @@ class MealPlannerViewModel @Inject constructor(
             activeTab = flows[1] as MealPlannerTab,
             mealsForSelectedDate = (flows[2] as? SelectedDateMeals)?.takeIf { it.date == flows[0] }?.meals.orEmpty(),
             isMealPlanLoading = (flows[2] as? SelectedDateMeals)?.date != flows[0],
-            leftovers = flows[3] as List<Leftover>,
-            recentCookedMeals = flows[4] as List<MealWithIngredients>,
-            userMessage = flows[5] as String?,
-            isLoading = flows[6] as Boolean,
-            mealToCook = flows[7] as MealWithIngredients?,
-            mealToAddOrEdit = flows[8] as MealWithIngredients?,
-            showAddDialog = flows[9] as Boolean,
-            allChangeRequests = flows[10] as List<com.example.chatgpt_mealplanner.core.database.entity.MealChangeRequestEntity>,
+            recentCookedMeals = flows[3] as List<MealWithIngredients>,
+            userMessage = flows[4] as String?,
+            isLoading = flows[5] as Boolean,
+            mealToCook = flows[6] as MealWithIngredients?,
+            mealToAddOrEdit = flows[7] as MealWithIngredients?,
+            showAddDialog = flows[8] as Boolean,
+            allChangeRequests = flows[9] as List<com.example.chatgpt_mealplanner.core.database.entity.MealChangeRequestEntity>,
             isFollower = appRoleResolver.isFollower(),
             mealTitleMap = (flows[2] as? SelectedDateMeals)?.takeIf { it.date == flows[0] }?.meals.orEmpty().associate { it.meal.id to it.meal.title }
         )
@@ -227,8 +220,6 @@ class MealPlannerViewModel @Inject constructor(
             )
             is MealPlannerUiEvent.SkipMeal -> skipMeal(event.mealId)
             is MealPlannerUiEvent.CancelMeal -> cancelMeal(event.mealId)
-            is MealPlannerUiEvent.ConsumeLeftover -> consumeLeftover(event.leftoverId, event.portions)
-            is MealPlannerUiEvent.DiscardLeftover -> discardLeftover(event.leftoverId)
             MealPlannerUiEvent.ClearUserMessage -> userMessageFlow.value = null
         }
     }
@@ -352,32 +343,6 @@ class MealPlannerViewModel @Inject constructor(
 
             when (result) {
                 is DomainResult.Success<*> -> userMessageFlow.value = "Meal cancelled"
-                is DomainResult.Failure -> userMessageFlow.value = formatDomainError(result.error)
-            }
-        }
-    }
-
-    private fun consumeLeftover(leftoverId: String, portions: Int) {
-        viewModelScope.launch {
-            isLoadingFlow.value = true
-            val result = mealDomainService.consumeLeftoverPortions(leftoverId, portions)
-            isLoadingFlow.value = false
-
-            when (result) {
-                is DomainResult.Success<*> -> userMessageFlow.value = "Leftover portion consumed"
-                is DomainResult.Failure -> userMessageFlow.value = formatDomainError(result.error)
-            }
-        }
-    }
-
-    private fun discardLeftover(leftoverId: String) {
-        viewModelScope.launch {
-            isLoadingFlow.value = true
-            val result = mealDomainService.discardLeftover(leftoverId)
-            isLoadingFlow.value = false
-
-            when (result) {
-                is DomainResult.Success<*> -> userMessageFlow.value = "Leftover discarded"
                 is DomainResult.Failure -> userMessageFlow.value = formatDomainError(result.error)
             }
         }
