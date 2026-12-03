@@ -1,1 +1,2 @@
-- The message box in chat now wraps long messages onto more lines instead of running off the screen.
+- The Leftovers tab is gone: leftovers now live in your pantry as "Leftover ..." items, and the assistant plans with them first.
+- Chilled leftovers are flagged to use soon, with a use-by date.
