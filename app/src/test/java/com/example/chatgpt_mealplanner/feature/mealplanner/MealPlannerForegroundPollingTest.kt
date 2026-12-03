@@ -248,7 +248,6 @@ class MealPlannerForegroundPollingTest {
     ): MealPlannerViewModel {
         val mockMealDomainService = mock(MealDomainService::class.java)
         val mockMealRepo = mock(MealRepository::class.java)
-        val mockLeftoverRepo = mock(com.example.chatgpt_mealplanner.core.repository.LeftoverRepository::class.java)
 
         val fakeRequestRepo = object : MealChangeRequestRepository {
             override fun observeRequestsForMeal(mealId: String): Flow<List<MealChangeRequestEntity>> = flowOf(requests)
@@ -266,7 +265,6 @@ class MealPlannerForegroundPollingTest {
         return MealPlannerViewModel(
             mealDomainService = mockMealDomainService,
             mealRepository = mockMealRepo,
-            leftoverRepository = mockLeftoverRepo,
             mealChangeRequestRepository = fakeRequestRepo,
             appRoleResolver = fakeRoleResolver,
             context = context,

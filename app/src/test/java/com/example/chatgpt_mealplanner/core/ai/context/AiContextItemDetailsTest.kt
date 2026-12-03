@@ -69,4 +69,20 @@ class AiContextItemDetailsTest {
         assertEquals("Extra virgin.", inv.getValue("Olive oil").savedDetails)
         assertNull("'Oil' must not pick up the details of 'Olive oil'", inv.getValue("Oil").savedDetails)
     }
+
+    @Test
+    fun leftoversComeFromThePantryItems() = runBlocking {
+        val inventory = FakeInventoryDao()
+        val chat = FakeChatDao()
+        inventory.insertItem(item("Leftover Chilli", notes = LeftoverMeals.noteFor("m1")).copy(quantity = 2.0, useByDate = "2026-12-05").toEntity())
+        inventory.insertItem(item("Leftover Curry", notes = LeftoverMeals.noteFor("m2")).copy(status = com.example.chatgpt_mealplanner.core.model.ItemStatus.OUT).toEntity())
+        val ctx = AiContextBuilder(
+            inventoryDao = inventory, mealDao = FakeMealDao(), leftoverDao = FakeLeftoverDao(), shoppingDao = FakeShoppingDao(),
+            activeProposalStore = ActiveProposalStore(chat), pendingMutationStore = PendingMutationStore(chat)
+        ).buildContextPayload()
+        val l = ctx.availableLeftovers.single()
+        assertEquals("Chilli", l.name)
+        assertEquals(2, l.portions)
+        assertEquals("2026-12-05", l.useByDate)
+    }
 }

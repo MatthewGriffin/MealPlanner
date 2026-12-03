@@ -411,9 +411,13 @@ class MealDomainServiceImpl @Inject constructor(
                 quantity = extras.toDouble(),
                 quantityUnit = QuantityUnit.PORTION,
                 quantityConfidence = QuantityConfidence.EXACT,
-                status = ItemStatus.AVAILABLE,
+                // Cooked food keeps 2 days chilled (1 for rice); the app flags it to be used first. Frozen portions keep.
+                status = if (storage == StorageLocation.FREEZER) ItemStatus.AVAILABLE else ItemStatus.USE_SOON,
                 frozen = storage == StorageLocation.FREEZER,
                 purchaseDate = meal.date,
+                useByDate = if (storage == StorageLocation.FREEZER) null else runCatching {
+                    java.time.LocalDate.parse(meal.date).plusDays(if (meal.title.contains("rice", ignoreCase = true)) 1L else 2L).toString()
+                }.getOrNull(),
                 notes = LeftoverMeals.noteFor(meal.id)
             )
         )
