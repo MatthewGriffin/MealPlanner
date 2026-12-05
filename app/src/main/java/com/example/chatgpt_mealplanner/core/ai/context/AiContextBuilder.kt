@@ -207,7 +207,7 @@ class AiContextBuilder @Inject constructor(
             usableInventory = usableInventoryDtos,
             knownIngredientNames = knownNames,
             kitInstructions = kitInstructionDtos,
-            savedRecipes = savedRecipeDao?.getAll().orEmpty().map { com.example.chatgpt_mealplanner.contract.SavedRecipeContextDto(it.title, it.servings, it.source) },
+            savedRecipes = savedRecipeDao?.getAll().orEmpty().map { com.example.chatgpt_mealplanner.contract.SavedRecipeContextDto(it.title, it.servings, it.source, it.category) },
             lowStockStaples = lowDtos,
             activeShoppingList = activeShoppingDtos,
             activeProposalTitle = activeProposal?.title,

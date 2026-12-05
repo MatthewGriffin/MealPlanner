@@ -1030,6 +1030,13 @@ val MIGRATION_30_31 = object : Migration(30, 31) {
     }
 }
 
+/** Saved recipes are either food or drinks. */
+val MIGRATION_31_32 = object : Migration(31, 32) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `saved_recipes` ADD COLUMN `category` TEXT NOT NULL DEFAULT 'FOOD'")
+    }
+}
+
 const val MAIN_DATABASE_NAME = "pantry_planner.db"
 
 val ALL_MIGRATIONS = arrayOf(
@@ -1062,7 +1069,8 @@ val ALL_MIGRATIONS = arrayOf(
     MIGRATION_27_28,
     MIGRATION_28_29,
     MIGRATION_29_30,
-    MIGRATION_30_31
+    MIGRATION_30_31,
+    MIGRATION_31_32
 )
 
 @Database(
@@ -1107,7 +1115,7 @@ val ALL_MIGRATIONS = arrayOf(
         com.example.chatgpt_mealplanner.core.database.entity.KitInstructionEntity::class,
         com.example.chatgpt_mealplanner.core.database.entity.SavedRecipeEntity::class
     ],
-    version = 31,
+    version = 32,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

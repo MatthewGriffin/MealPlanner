@@ -41,6 +41,8 @@ enum class AiToolId(
     // Like the kit instructions, a saved recipe is reference knowledge the user asked to keep, not household state.
     SAVE_RECIPE("save_recipe", AiToolClass.READ, "Saves a recipe the user gave you (a web page, or a photo or text of a book page) so it can be used in plans later. Args: title, servings (what the recipe serves as written), recipeText (the whole recipe: every ingredient with its amount, then every method step with times and temperatures), source (URL, PHOTO or USER), sourceNote (the page URL, or the book and page)."),
     GET_SAVED_RECIPE("get_saved_recipe", AiToolClass.READ, "Returns the full text of a saved recipe, by its title as listed in savedRecipes. Call it before using a saved recipe in a plan or meal. Args: title."),
+    // Shows a drink card in the chat with its own Save button. It changes nothing until the user taps it.
+    OFFER_DRINK_RECIPE("offer_drink_recipe", AiToolClass.READ, "Shows the user a drink recipe card (cocktail, mocktail, smoothie, coffee and any other drink) with a button to save it to their recipes. Use it for every drink recipe instead of writing it out. Args: title, drinkType (COCKTAIL or OTHER), servings, ingredients (each with its amount), steps, glass, garnish."),
     OFFER_ADD_PLANNED_MEAL("offer_add_planned_meal", AiToolClass.READ, "Prepares a structured offer to add a meal to the planner without modifying the database, placing the offer in AWAITING_CONFIRMATION state. Args: title, date (optional YYYY-MM-DD), mealType (optional BREAKFAST, LUNCH, DINNER, SNACK), servings (number), ingredients (JSON array of {displayName, quantity, unit, canonicalIngredientId?}), instructions (string - complete step-by-step cooking method). An offer is invalid without both complete ingredients and complete instructions."),
 
     // WRITE Tools (15)
@@ -184,7 +186,9 @@ data class InventorySummaryContextDto(
 data class SavedRecipeContextDto(
     val title: String,
     val servings: Int? = null,
-    val source: String
+    val source: String,
+    /** FOOD or DRINK. */
+    val category: String = "FOOD"
 )
 
 @Serializable
