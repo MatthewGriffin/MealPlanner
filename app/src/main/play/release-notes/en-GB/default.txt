@@ -1,2 +1,3 @@
-- The Leftovers tab is gone: leftovers now live in your pantry as "Leftover ..." items, and the assistant plans with them first.
-- Chilled leftovers are flagged to use soon, with a use-by date.
+- Ask for a cocktail or any drink and you now get a card you can save to your recipes.
+- Recipes has a new Drinks category.
+- Cocktails are measured in oz, other drinks in ml.
