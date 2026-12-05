@@ -154,6 +154,7 @@ class AiToolDispatcher @Inject constructor(
                 AiToolId.REQUEST_KIT_PACKET -> handleRequestKitPacket(call.argsJson)
                 AiToolId.FETCH_RECIPE_PAGE -> handleFetchRecipePage(call.argsJson)
                 AiToolId.SAVE_RECIPE -> handleSaveRecipe(call.argsJson)
+                AiToolId.OFFER_DRINK_RECIPE -> handleOfferDrink(call.argsJson)
                 AiToolId.GET_SAVED_RECIPE -> handleGetSavedRecipe(call.argsJson)
                 AiToolId.OFFER_ADD_PLANNED_MEAL -> handleOfferAddPlannedMeal(conversationId, call.argsJson)
                 AiToolId.ADD_PLANNED_MEAL -> handleAddPlannedMeal(conversationId, call.argsJson)
@@ -1077,6 +1078,13 @@ class AiToolDispatcher @Inject constructor(
         )
     }
 
+    /** The chat shows the card from the same arguments; the model only adds a short line. */
+    private fun handleOfferDrink(argsJson: String): DomainResult<AiToolPayload> {
+        com.example.chatgpt_mealplanner.core.ai.orchestrator.parseDrinkOffer(argsJson)
+            ?: return DomainResult.Failure(DomainError.TransactionFailed("title, ingredients and steps are all needed."))
+        return DomainResult.Success(AiToolPayload.TextPayload("The drink card is shown with a Save to recipes button. It is not saved yet. Reply with one short sentence; don't repeat the recipe."))
+    }
+
     private suspend fun handleSaveRecipe(argsJson: String): DomainResult<AiToolPayload> {
         val dao = savedRecipeDao ?: return DomainResult.Failure(DomainError.TransactionFailed("Saving recipes isn't available."))
         val title = extractStringArg(argsJson, "title")?.trim()
@@ -1098,7 +1106,8 @@ class AiToolDispatcher @Inject constructor(
                 source = source,
                 sourceNote = extractStringArg(argsJson, "sourceNote")?.trim(),
                 createdAt = existing?.createdAt ?: now,
-                updatedAt = now
+                updatedAt = now,
+                category = extractStringArg(argsJson, "category")?.uppercase()?.takeIf { it == "FOOD" || it == "DRINK" } ?: existing?.category ?: "FOOD"
             )
         )
         return DomainResult.Success(AiToolPayload.TextPayload("Saved the recipe '$title'. It can be used in plans from now on."))

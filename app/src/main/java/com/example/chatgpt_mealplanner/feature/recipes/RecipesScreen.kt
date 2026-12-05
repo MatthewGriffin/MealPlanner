@@ -2,6 +2,9 @@ package com.example.chatgpt_mealplanner.feature.recipes
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +51,8 @@ fun RecipesScreen(
     val recipes by viewModel.recipes.collectAsState()
     var showLinkDialog by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(RecipeFilter.ALL) }
+    var filterOpen by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<SavedRecipeEntity?>(null) }
     var deleting by remember { mutableStateOf<SavedRecipeEntity?>(null) }
 
@@ -60,6 +65,16 @@ fun RecipesScreen(
             Button(onClick = { showLinkDialog = true }, modifier = Modifier.testTag("recipe-add-link")) { Text("Add from link") }
             OutlinedButton(onClick = onAddFromPhoto, modifier = Modifier.testTag("recipe-add-photo")) { Text("Add from photo") }
         }
+        if (recipes.any { it.category == "DRINK" }) {
+            Box {
+                OutlinedButton(onClick = { filterOpen = true }, modifier = Modifier.testTag("recipe-category")) { Text("Show: ${filter.label} ▾") }
+                DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
+                    RecipeFilter.entries.forEach { option ->
+                        DropdownMenuItem(text = { Text(option.label) }, onClick = { filter = option; filterOpen = false })
+                    }
+                }
+            }
+        }
         if (recipes.size > 5) {
             OutlinedTextField(
                 value = query,
@@ -69,11 +84,12 @@ fun RecipesScreen(
                 modifier = Modifier.fillMaxWidth().testTag("recipe-search")
             )
         }
-        val shown = if (query.isBlank()) recipes else recipes.filter { it.title.contains(query.trim(), ignoreCase = true) }
+        val inCategory = recipes.filter { filter.category == null || it.category == filter.category }
+        val shown = if (query.isBlank()) inCategory else inCategory.filter { it.title.contains(query.trim(), ignoreCase = true) }
         if (recipes.isEmpty()) {
             Text("No saved recipes yet.", style = MaterialTheme.typography.bodyLarge)
         } else if (shown.isEmpty()) {
-            Text("No recipes match \"${query.trim()}\".", style = MaterialTheme.typography.bodyLarge)
+            Text(if (query.isBlank()) "No ${filter.label.lowercase()} recipes." else "No recipes match \"${query.trim()}\".", style = MaterialTheme.typography.bodyLarge)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(shown, key = { it.normalizedTitle }) { recipe ->
@@ -82,6 +98,7 @@ fun RecipesScreen(
                             Text(recipe.title, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 listOfNotNull(
+                                    "Drink".takeIf { recipe.category == "DRINK" },
                                     recipe.servings?.let { "Serves $it" },
                                     sourceLabel(recipe)
                                 ).joinToString(" · "),
@@ -127,7 +144,7 @@ fun RecipesScreen(
                     Text(listOfNotNull(recipe.servings?.let { "Serves $it" }, sourceLabel(recipe)).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
                     Text(recipe.recipeText, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
+                        if (recipe.source != "ASSISTANT") OutlinedButton(onClick = {
                             viewing = null
                             val link = recipe.sourceNote?.takeIf { recipe.source == "URL" && it.startsWith("http", ignoreCase = true) }
                             if (link != null) onRescanLink(recipe.title, link) else onRescanPhoto(recipe.title)
@@ -136,7 +153,11 @@ fun RecipesScreen(
                     }
                 }
             },
-            confirmButton = { Button(onClick = { viewing = null; onPlanThis(recipe.title) }, modifier = Modifier.testTag("recipe-plan-this")) { Text("Plan this") } },
+            confirmButton = {
+                if (recipe.category != "DRINK") {
+                    Button(onClick = { viewing = null; onPlanThis(recipe.title) }, modifier = Modifier.testTag("recipe-plan-this")) { Text("Plan this") }
+                }
+            },
             dismissButton = { TextButton(onClick = { viewing = null }) { Text("Close") } }
         )
     }
@@ -152,8 +173,13 @@ fun RecipesScreen(
     }
 }
 
+private enum class RecipeFilter(val label: String, val category: String?) {
+    ALL("All", null), FOOD("Food", "FOOD"), DRINKS("Drinks", "DRINK")
+}
+
 private fun sourceLabel(recipe: SavedRecipeEntity): String = when (recipe.source) {
     "URL" -> recipe.sourceNote?.let { "From $it" } ?: "From a web page"
     "PHOTO" -> recipe.sourceNote?.let { "From a photo: $it" } ?: "From a photo"
+    "ASSISTANT" -> "From the assistant"
     else -> "Typed in"
 }

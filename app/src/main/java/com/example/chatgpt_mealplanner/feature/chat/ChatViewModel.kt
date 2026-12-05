@@ -83,7 +83,8 @@ class ChatViewModel @Inject constructor(
     @param:ApplicationContext private val appContext: Context? = null,
     private val inventoryDao: com.example.chatgpt_mealplanner.core.database.dao.InventoryDao? = null,
     private val kitInstructionDao: com.example.chatgpt_mealplanner.core.database.dao.KitInstructionDao? = null,
-    private val usageQuota: com.example.chatgpt_mealplanner.core.quota.UsageQuota? = null
+    private val usageQuota: com.example.chatgpt_mealplanner.core.quota.UsageQuota? = null,
+    private val savedRecipeDao: com.example.chatgpt_mealplanner.core.database.dao.SavedRecipeDao? = null
 ) : ViewModel() {
 
     /** What is left of today's allowance, for the line under the message box. */
@@ -93,6 +94,8 @@ class ChatViewModel @Inject constructor(
     private val conversationIdFlow = MutableStateFlow("default_conversation")
     private val userMessageTextFlow = MutableStateFlow("")
     private val kitPacketRequestFlow = MutableStateFlow<String?>(null)
+    /** The drink card on screen, and whether the user has saved it. */
+    private val drinkCardFlow = MutableStateFlow<Pair<com.example.chatgpt_mealplanner.contract.DrinkOffer, Boolean>?>(null)
     /** Kits the user chose "Not now" for, so the reminder doesn't come back until the app restarts. */
     private val dismissedKitsFlow = MutableStateFlow<Set<String>>(emptySet())
 
@@ -166,7 +169,8 @@ class ChatViewModel @Inject constructor(
         showPacketScanFlow,
         packetScanKitFlow,
         packetScanRecipeFlow,
-        quickRepliesFlow
+        quickRepliesFlow,
+        drinkCardFlow
     ) { flows ->
         @Suppress("UNCHECKED_CAST")
         val reqHolder = flows[4] as RequestStateHolder
@@ -188,6 +192,8 @@ class ChatViewModel @Inject constructor(
             packetScanKit = flows[19] as String?,
             packetScanRecipe = flows[20] as Boolean,
             quickReplies = flows[21] as List<String>,
+            drinkOffer = (flows[22] as Pair<*, *>?)?.first as com.example.chatgpt_mealplanner.contract.DrinkOffer?,
+            isDrinkSaved = (flows[22] as Pair<*, *>?)?.second == true,
             errorMessage = flows[6] as String?,
             requestState = reqHolder.requestState,
             retainedUserMessage = reqHolder.retainedUserMessage,
@@ -371,6 +377,8 @@ class ChatViewModel @Inject constructor(
                 showPacketScanFlow.value = false
                 sendPacket(event.packet, event.kitName, event.recipe)
             }
+            ChatUiEvent.SaveDrinkOffer -> saveDrinkOffer()
+            ChatUiEvent.DismissDrinkOffer -> drinkCardFlow.value = null
             ChatUiEvent.DismissKitPacketRequest -> {
                 (kitPacketRequestFlow.value ?: uiState.value.kitPacketRequest)?.let { dismissedKitsFlow.value = dismissedKitsFlow.value + it }
                 kitPacketRequestFlow.value = null
@@ -506,6 +514,32 @@ class ChatViewModel @Inject constructor(
         else -> result.quickReplies
     }
 
+    private fun saveDrinkOffer() {
+        val offer = drinkCardFlow.value?.first ?: return
+        val dao = savedRecipeDao ?: return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val key = com.example.chatgpt_mealplanner.core.database.dao.normalizeRecipeTitle(offer.title)
+            val existing = dao.getByTitle(key)
+            // A food recipe of the same name is a different thing: don't overwrite it.
+            val drinkKey = if (existing != null && existing.category != "DRINK") "$key (drink)" else key
+            dao.upsert(
+                com.example.chatgpt_mealplanner.core.database.entity.SavedRecipeEntity(
+                    normalizedTitle = drinkKey,
+                    title = if (drinkKey == key) offer.title else "${offer.title} (drink)",
+                    servings = offer.servings,
+                    recipeText = offer.recipeText(),
+                    source = "ASSISTANT",
+                    sourceNote = null,
+                    createdAt = dao.getByTitle(drinkKey)?.createdAt ?: now,
+                    updatedAt = now,
+                    category = "DRINK"
+                )
+            )
+            drinkCardFlow.value = offer to true
+        }
+    }
+
     private fun startSend(text: String, displayMessageText: String?, packet: com.example.chatgpt_mealplanner.core.ai.packet.PacketPhoto?) {
         // Every request to Claude (typed messages, photos, recipe links, each meal of a plan) needs some of today's allowance left; the provider charges the real cost.
         if (usageQuota != null) {
@@ -520,6 +554,7 @@ class ChatViewModel @Inject constructor(
         latestProposalFlow.value = null
         latestProposedActionFlow.value = null
         kitPacketRequestFlow.value = null
+        drinkCardFlow.value = null
         quickRepliesFlow.value = emptyList()
 
         val visibleText = displayMessageText ?: text
@@ -544,6 +579,7 @@ class ChatViewModel @Inject constructor(
                     }
                     latestProposedActionFlow.value = result.proposedAction
                     kitPacketRequestFlow.value = result.kitPacketRequest
+                    drinkCardFlow.value = result.drinkOffer?.let { it to false }
                     quickRepliesFlow.value = quickRepliesFor(result)
 
                     val confirmAction = result.proposedAction as? AiProposedAction.ConfirmCookedMeal
@@ -617,6 +653,7 @@ class ChatViewModel @Inject constructor(
                     }
                     latestProposedActionFlow.value = result.proposedAction
                     kitPacketRequestFlow.value = result.kitPacketRequest
+                    drinkCardFlow.value = result.drinkOffer?.let { it to false }
                     quickRepliesFlow.value = quickRepliesFor(result)
 
                     val confirmAction = result.proposedAction as? AiProposedAction.ConfirmCookedMeal

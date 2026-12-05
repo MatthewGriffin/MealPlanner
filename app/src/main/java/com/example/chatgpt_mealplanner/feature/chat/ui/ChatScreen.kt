@@ -1,5 +1,8 @@
 package com.example.chatgpt_mealplanner.feature.chat.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -392,6 +395,31 @@ fun ChatScreen(
                             enabled = !uiState.isLoading && uiState.isRetryAvailable
                         ) {
                             Text("Retry")
+                        }
+                    }
+                }
+            }
+
+            uiState.drinkOffer?.let { drink ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("drink-card")
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(drink.title, style = MaterialTheme.typography.titleMedium)
+                        Column(modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                            Text(
+                                (if (drink.servings > 1) "Makes ${drink.servings}\n\n" else "") + drink.recipeText(),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onEvent(ChatUiEvent.SaveDrinkOffer) },
+                                enabled = !uiState.isDrinkSaved,
+                                modifier = Modifier.testTag("drink-save")
+                            ) { Text(if (uiState.isDrinkSaved) "Saved to Drinks" else "Save to recipes") }
+                            TextButton(onClick = { onEvent(ChatUiEvent.DismissDrinkOffer) }) { Text("Close") }
                         }
                     }
                 }

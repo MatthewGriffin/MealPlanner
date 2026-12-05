@@ -122,6 +122,27 @@ sealed interface AiProviderResponse {
     ) : AiProviderResponse
 }
 
+/** A drink the assistant wrote, shown as a card the user can save. */
+data class DrinkOffer(
+    val title: String,
+    val isCocktail: Boolean,
+    val servings: Int,
+    val ingredients: List<String>,
+    val steps: List<String>,
+    val glass: String? = null,
+    val garnish: String? = null
+) {
+    /** The whole recipe as the saved-recipe text. */
+    fun recipeText(): String = buildString {
+        append("Ingredients:\n")
+        ingredients.forEach { append("- ").append(it).append('\n') }
+        append("\nMethod:\n")
+        steps.forEachIndexed { i, step -> append(i + 1).append(". ").append(step).append('\n') }
+        glass?.let { append("\nGlass: ").append(it) }
+        garnish?.let { append("\nGarnish: ").append(it) }
+    }.trim()
+}
+
 sealed interface AiOrchestrationResult {
     data class Final(
         val assistantText: String,
@@ -130,6 +151,8 @@ sealed interface AiOrchestrationResult {
         val modelId: String? = null,
         /** The kit whose packet the assistant asked the user for, so the chat shows a Scan packet button. */
         val kitPacketRequest: String? = null,
+        /** A drink recipe to show as a card with a Save button. */
+        val drinkOffer: DrinkOffer? = null,
         /** Quick answers for the question just asked; empty when none. */
         val quickReplies: List<String> = emptyList()
     ) : AiOrchestrationResult

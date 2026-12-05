@@ -211,6 +211,7 @@ class AiMealPlannerOrchestrator @Inject constructor(
         var readSucceeded = false
         /** The kit the model asked the user to scan the packet of, which the chat turns into a button. */
         var kitPacketRequest: String? = null
+        var drinkOffer: com.example.chatgpt_mealplanner.contract.DrinkOffer? = null
         var writeCommitted = false
         var plannerMutationCommitted = false
         var shoppingMutationCommitted = false
@@ -286,6 +287,9 @@ class AiMealPlannerOrchestrator @Inject constructor(
 
                 if (isReadSuccess) {
                     readSucceeded = true
+                }
+                if (toolId == AiToolId.OFFER_DRINK_RECIPE && res.success) {
+                    drinkOffer = parseDrinkOffer(call.argsJson)
                 }
                 if (toolId == AiToolId.REQUEST_KIT_PACKET && res.success) {
                     kitPacketRequest = runCatching {
@@ -617,6 +621,7 @@ class AiMealPlannerOrchestrator @Inject constructor(
                     },
                     modelId = finalRes.modelId,
                     kitPacketRequest = kitPacketRequest,
+                    drinkOffer = drinkOffer,
                     quickReplies = finalRes.quickReplies,
                 )
             }
@@ -1245,6 +1250,12 @@ class AiMealPlannerOrchestrator @Inject constructor(
         7. Photos exist only in the message they were sent in. In later messages you cannot see them, so never rely on or describe what an earlier photo showed (a date, an amount, a step) beyond what you wrote down in the chat or saved. If you need to check something on a packet again, call request_kit_packet and ask the user to scan it again.
         8. In a multi-day meal plan, use a kit only if its instructions are already in kitInstructions. If the user asked for a kit in the plan or the plan would clearly use one without saved instructions, call request_kit_packet for it first and wait, as in rule 3, before writing the plan.
 
+        DRINKS:
+        1. When the user asks for a drink recipe (a cocktail, mocktail, smoothie, shake, coffee or any other drink), call offer_drink_recipe. Never write the recipe as a plain message and never use offer_add_planned_meal for a drink. The card has its own Save to recipes button, so don't ask whether to save it.
+        2. Measures: cocktails and mocktails give liquids in fluid ounces, written "oz" (such as "2 oz gin", "0.75 oz lime juice"), whatever the home country. Every other drink gives liquids in millilitres, written "ml". Dashes, bar spoons, leaves and whole items are written as they are.
+        3. When you save a drink from a link, photo or text with save_recipe, set category DRINK and write its liquid amounts by rule 2.
+        4. savedRecipes entries with category DRINK are drinks: never plan one as a meal. Call get_saved_recipe when the user asks for one.
+
         SAVED RECIPES:
         1. savedRecipes lists recipes the household gave you from web pages and photos of books, with only their titles. Their full text comes from get_saved_recipe.
         2. When the user gives you a web address, call fetch_recipe_page, read the recipe, then call save_recipe with the whole recipe: every ingredient with its amount as written, every step with its times and temperatures. If the page can't be fetched or has no recipe, follow 2b when you know what the dish is; otherwise say so and ask for a screenshot or the name of the dish. Never present your own recipe as what a page says.
@@ -1285,4 +1296,25 @@ class AiMealPlannerOrchestrator @Inject constructor(
         2. If they ask for a change ('option 2 but dinner as salmon'), keep the unchanged parts exactly and alter only what was requested. If they ask for new options, you may generate them.
         3. Picking or approving an option is conversation, not a save. Write to the planner only on an explicit request such as 'add option 2 to my planner' or 'save this meal'.
     """.trimIndent()
+}
+
+/** The drink card's content from the offer_drink_recipe arguments, or null if it isn't a whole recipe. */
+internal fun parseDrinkOffer(argsJson: String): com.example.chatgpt_mealplanner.contract.DrinkOffer? {
+    val args = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(argsJson) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return null
+    fun text(key: String) = (args[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+    fun list(key: String) = (args[key] as? kotlinx.serialization.json.JsonArray).orEmpty()
+        .mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.takeIf { s -> s.isNotEmpty() } }
+    val title = text("title") ?: return null
+    val ingredients = list("ingredients")
+    val steps = list("steps")
+    if (ingredients.isEmpty() || steps.isEmpty()) return null
+    return com.example.chatgpt_mealplanner.contract.DrinkOffer(
+        title = title,
+        isCocktail = text("drinkType")?.uppercase() == "COCKTAIL",
+        servings = text("servings")?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 } ?: 1,
+        ingredients = ingredients,
+        steps = steps,
+        glass = text("glass"),
+        garnish = text("garnish")
+    )
 }

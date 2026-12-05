@@ -21,5 +21,7 @@ data class SavedRecipeEntity(
     /** The page address for URL; the book or page for a photo, if known. */
     val sourceNote: String?,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** FOOD or DRINK. Drinks are listed apart and are never planned as meals. */
+    @androidx.room.ColumnInfo(defaultValue = "FOOD") val category: String = "FOOD"
 )

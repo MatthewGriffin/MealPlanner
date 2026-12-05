@@ -27,6 +27,9 @@ data class ChatUiState(
     val userMessageText: String = "",
     /** A kit the assistant asked for the packet of: the chat shows a Scan packet button for it. */
     val kitPacketRequest: String? = null,
+    /** A drink recipe to show as a card, and whether it has been saved. */
+    val drinkOffer: com.example.chatgpt_mealplanner.contract.DrinkOffer? = null,
+    val isDrinkSaved: Boolean = false,
     /** Short answers offered as buttons under the last assistant message. */
     val quickReplies: List<String> = emptyList(),
     /** Whether the Scan packet screen is open, and for which kit (null when the user opened it themselves). */
@@ -64,6 +67,8 @@ sealed interface ChatUiEvent {
     object ClosePacketScan : ChatUiEvent
     /** Sends the packet as the user chose: the text they checked, or the picture for Claude to read. */
     data class SendPacket(val packet: com.example.chatgpt_mealplanner.core.ai.packet.PacketPhoto, val kitName: String?, val recipe: Boolean = false) : ChatUiEvent
+    object SaveDrinkOffer : ChatUiEvent
+    object DismissDrinkOffer : ChatUiEvent
     object DismissKitPacketRequest : ChatUiEvent
     object SubmitMealChangeRequest : ChatUiEvent
     data class UpdateMealChangeRequestDraft(val text: String) : ChatUiEvent

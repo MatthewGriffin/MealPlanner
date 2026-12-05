@@ -145,7 +145,25 @@ internal object ToolSchemas {
             AiToolId.REQUEST_KIT_PACKET -> string("kitName", "The item's name exactly as it appears in the household's inventory (a kit, or any item you don't recognise)")
             AiToolId.FETCH_RECIPE_PAGE -> string("url", "The web address the user gave you")
             AiToolId.GET_SAVED_RECIPE -> string("title", "The recipe's title exactly as listed in savedRecipes")
+            AiToolId.OFFER_DRINK_RECIPE -> {
+                string("title", "The drink's name")
+                choice("drinkType", "COCKTAIL for anything with alcohol served as a cocktail, and mocktails; otherwise OTHER", listOf("COCKTAIL", "OTHER"))
+                number("servings", "How many drinks it makes (default 1)")
+                putJsonObject("ingredients") {
+                    put("type", "array")
+                    put("description", "Each ingredient with its amount first. Cocktails measure liquids in oz, such as \"2 oz white rum\"; other drinks in ml, such as \"200 ml milk\"")
+                    putJsonObject("items") { put("type", "string") }
+                }
+                putJsonObject("steps") {
+                    put("type", "array")
+                    put("description", "Each step of making it, in order")
+                    putJsonObject("items") { put("type", "string") }
+                }
+                string("glass", "The glass or cup to serve it in")
+                string("garnish", "The garnish, if any")
+            }
             AiToolId.SAVE_RECIPE -> {
+                choice("category", "DRINK for a drink or cocktail, otherwise FOOD", listOf("FOOD", "DRINK"))
                 string("title", "The recipe's title")
                 number("servings", "How many people the recipe serves as written; leave out if it doesn't say")
                 string("recipeText", "The whole recipe as plain text: an Ingredients list with every amount as written, then a Method with every step, including times, temperatures and heat levels")
@@ -171,6 +189,7 @@ internal object ToolSchemas {
         AiToolId.REQUEST_KIT_PACKET -> listOf("kitName")
         AiToolId.FETCH_RECIPE_PAGE -> listOf("url")
         AiToolId.GET_SAVED_RECIPE -> listOf("title")
+        AiToolId.OFFER_DRINK_RECIPE -> listOf("title", "drinkType", "ingredients", "steps")
         AiToolId.SAVE_RECIPE -> listOf("title", "recipeText", "source")
         else -> emptyList()
     }
