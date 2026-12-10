@@ -68,6 +68,9 @@ class AiContextBuilder @Inject constructor(
         return names.firstNotNullOfOrNull { saved[it] }
     }
 
+    private fun line(ing: com.example.chatgpt_mealplanner.core.database.entity.MealIngredientEntity) =
+        "${com.example.chatgpt_mealplanner.core.util.formatQuantityNumber(ing.plannedQuantity)} ${ing.plannedUnit.name.lowercase()} ${ing.displayName}"
+
     suspend fun buildContextPayload(conversationId: String = ""): AiContextPayload {
         val today = LocalDate.now()
         val todayStr = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
@@ -99,10 +102,10 @@ class AiContextBuilder @Inject constructor(
                 status = it.meal.status.name,
                 mealType = it.meal.mealType.name,
                 servings = it.meal.servings,
-                parts = parts.map { part -> "${part.meal.title} (made ${part.meal.date})" },
-                ingredients = (it.ingredients + parts.flatMap { part -> part.ingredients }).filter { ing -> !ing.optional }.map { ing ->
-                    "${com.example.chatgpt_mealplanner.core.util.formatQuantityNumber(ing.plannedQuantity)} ${ing.plannedUnit.name.lowercase()} ${ing.displayName}"
-                }
+                parts = parts.map { part ->
+                    "${part.meal.title} (made ${part.meal.date}): ${part.ingredients.filter { ing -> !ing.optional }.joinToString { ing -> line(ing) }}"
+                },
+                ingredients = it.ingredients.filter { ing -> !ing.optional }.map { ing -> line(ing) }
             )
         }
 

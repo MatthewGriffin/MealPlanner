@@ -431,12 +431,18 @@ class MealDomainServiceImpl @Inject constructor(
             takePantryPortions(leftoverSource, planned.servings)
             return DomainResult.Success(Unit)
         }
-        val result = markMealCookedInTransaction(mealId, actualIngredientOverrides, substitutions, leftoverStorageLocation)
-        if (result is DomainResult.Success && planned != null) {
-            addPantryPortions(planned, leftoverStorageLocation)
-            // Serving the meal means its parts were made, including any not ticked off on their own.
-            plannedParts(mealId).forEach { markMealCooked(it.id, emptyList(), emptyList(), leftoverStorageLocation) }
+        // Serving the meal means its parts were made, including any not ticked off on their own.
+        if (planned?.status == MealStatus.PLANNED) {
+            plannedParts(mealId).forEach { part ->
+                if (markMealCooked(part.id, emptyList(), emptyList(), leftoverStorageLocation) is DomainResult.Failure) {
+                    return DomainResult.Failure(
+                        DomainError.TransactionFailed("${part.title} couldn't be marked cooked. Open that part and cook it first.")
+                    )
+                }
+            }
         }
+        val result = markMealCookedInTransaction(mealId, actualIngredientOverrides, substitutions, leftoverStorageLocation)
+        if (result is DomainResult.Success && planned != null) addPantryPortions(planned, leftoverStorageLocation)
         return result
     }
 

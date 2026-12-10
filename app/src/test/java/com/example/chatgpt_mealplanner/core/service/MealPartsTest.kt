@@ -4,6 +4,7 @@ import com.example.chatgpt_mealplanner.contract.AiProposedAction
 import com.example.chatgpt_mealplanner.contract.MealPart
 import com.example.chatgpt_mealplanner.contract.MealProposal
 import com.example.chatgpt_mealplanner.contract.ProposedIngredient
+import com.example.chatgpt_mealplanner.core.database.entity.toEntity
 import com.example.chatgpt_mealplanner.core.model.DomainResult
 import com.example.chatgpt_mealplanner.core.model.Meal
 import com.example.chatgpt_mealplanner.core.model.MealStatus
@@ -79,6 +80,17 @@ class MealPartsTest {
         assertTrue(service.markMealCooked("roast") is DomainResult.Success)
         assertEquals(MealStatus.COOKED, meal("potatoes")!!.status)
         assertEquals(MealStatus.COOKED, meal("puds")!!.status)
+    }
+
+    @Test
+    fun aPartThatCannotBeCookedStopsTheMealAndIsNamed() = runTest {
+        planRoast()
+        mealDao.insertMealIngredients(
+            listOf(com.example.chatgpt_mealplanner.core.model.MealIngredient("i", "potatoes", displayName = "Potatoes", plannedQuantity = 900.0, plannedUnit = com.example.chatgpt_mealplanner.core.model.QuantityUnit.GRAM).toEntity())
+        )
+        val result = service.markMealCooked("roast")
+        assertTrue((result as DomainResult.Failure).error.toString().contains("Roast potatoes"))
+        assertEquals(MealStatus.PLANNED, meal("roast")!!.status)
     }
 
     @Test

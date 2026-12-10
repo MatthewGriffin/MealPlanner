@@ -29,8 +29,11 @@ class RecipeValidator @Inject constructor(
     suspend fun correctionsNeeded(proposal: MealProposal): List<String> {
         val preferences = cookingPreferences.current()
         val checks = com.example.chatgpt_mealplanner.core.ai.validation.RecipeOfferChecks
-        val queries = if (proposal.steps.isEmpty()) emptyList() else checks.queries(proposal, proposal.methodText(), preferences)
-        return (checks.problems(proposal, preferences) + queries).distinct()
+        fun check(recipe: MealProposal): List<String> {
+            val queries = if (recipe.steps.isEmpty()) emptyList() else checks.queries(recipe, recipe.methodText(), preferences)
+            return checks.problems(recipe, preferences) + queries
+        }
+        return (check(proposal) + proposal.parts.flatMap { part -> check(part.asProposal(proposal)).map { "${part.title}: $it" } }).distinct()
     }
 
     private fun MealProposal.methodText() = steps.joinToString("\n") { it.instruction }

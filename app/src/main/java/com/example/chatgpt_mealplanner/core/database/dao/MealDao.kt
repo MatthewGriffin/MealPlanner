@@ -50,7 +50,9 @@ interface MealDao {
     @Query("SELECT * FROM meals WHERE date >= :startDate AND date <= :endDate AND status = 'PLANNED' ORDER BY date ASC")
     suspend fun getUpcomingPlannedMeals(startDate: String, endDate: String): List<MealWithIngredientEntities>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // Not "insert or replace": replacing deletes the old row first, which cascades to the meal's
+    // ingredients and change requests.
+    @androidx.room.Upsert
     suspend fun insertMeal(meal: MealEntity)
 
     @Update

@@ -1300,7 +1300,7 @@ class AiMealPlannerOrchestrator @Inject constructor(
         1. A meal made of separate components (a roast dinner, a mezze, a lasagne with its sauces, a curry with homemade naan) goes in ONE 'offer_add_planned_meal' call for that day and slot, with each component that deserves its own recipe in parts. Never offer the components as separate meals or cards. The top-level ingredients and steps cover only what is left over: gravy, plain vegetables, assembling and serving, with timings that say when each part goes in so everything is ready together.
         2. Set daysAhead above 0 only for a part that keeps well, when the user wants to get ahead or asks for a day.
         3. If a part matches a title in savedRecipes, call 'get_saved_recipe' and use that recipe.
-        4. upcomingPlannedMeals lists a meal's parts in parts. To change the meal or one of its parts, offer the whole meal again with replacesMealId and every part.
+        4. upcomingPlannedMeals lists a meal's parts, with what each uses, in parts; those ingredients are taken too. To change the meal or one of its parts, offer the whole meal again with replacesMealId and every part.
 
         MEAL PLANS (several meals or days):
         1. The app counts the meals of a plan and asks you for them one at a time. Each request names the slot (for example "Meal 2 of 5: Tue 17 Nov dinner, date 2026-11-17, mealType DINNER"). Propose ONLY that slot, as a normal single recipe (see SINGLE RECIPE: call 'offer_add_planned_meal' with that date and mealType). Never write the other meals or a list of the plan, and never ask whether to continue: the app moves on after the user saves.
