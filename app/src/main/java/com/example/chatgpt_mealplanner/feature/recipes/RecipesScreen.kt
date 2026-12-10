@@ -1,6 +1,10 @@
 package com.example.chatgpt_mealplanner.feature.recipes
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +46,7 @@ import com.example.chatgpt_mealplanner.core.database.entity.SavedRecipeEntity
 fun RecipesScreen(
     onAddFromLink: (url: String) -> Unit,
     onAddFromPhoto: () -> Unit,
+    onAddFromVideo: (android.net.Uri) -> Unit,
     onRescanPhoto: (title: String) -> Unit,
     onRescanLink: (title: String, url: String) -> Unit,
     onPlanThis: (title: String) -> Unit,
@@ -55,15 +60,20 @@ fun RecipesScreen(
     var filterOpen by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<SavedRecipeEntity?>(null) }
     var deleting by remember { mutableStateOf<SavedRecipeEntity?>(null) }
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(onAddFromVideo) }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Give the assistant a recipe link or a photo of a recipe page and it keeps the recipe, so it can use it when it plans meals.",
             style = MaterialTheme.typography.bodyMedium
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { showLinkDialog = true }, modifier = Modifier.testTag("recipe-add-link")) { Text("Add from link") }
             OutlinedButton(onClick = onAddFromPhoto, modifier = Modifier.testTag("recipe-add-photo")) { Text("Add from photo") }
+            OutlinedButton(
+                onClick = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                modifier = Modifier.testTag("recipe-add-video")
+            ) { Text("Add from video") }
         }
         if (recipes.any { it.category == "DRINK" }) {
             Box {

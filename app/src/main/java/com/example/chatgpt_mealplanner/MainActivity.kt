@@ -81,6 +81,7 @@ import com.example.chatgpt_mealplanner.feature.household.PairDeviceViewModel
 sealed interface ChatLaunch {
     data class Send(val text: String) : ChatLaunch
     data class ScanRecipe(val title: String?) : ChatLaunch
+    data class VideoText(val text: String) : ChatLaunch
 }
 
 enum class Screen(val label: String) {
@@ -119,6 +120,15 @@ class MainActivity : ComponentActivity() {
     /** A web address shared to Pantry Pal from another app (a recipe video or page), waiting to be sent to the assistant. */
     private val sharedLinkState = mutableStateOf<String?>(null)
 
+    /** A video shared to Pantry Pal or picked on the Recipes screen, waiting to be read. */
+    private val recipeVideoState = mutableStateOf<android.net.Uri?>(null)
+
+    private fun readSharedVideo(intent: android.content.Intent?) {
+        if (intent?.action != android.content.Intent.ACTION_SEND || intent.type?.startsWith("video/") != true) return
+        recipeVideoState.value = androidx.core.content.IntentCompat.getParcelableExtra(intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java) ?: return
+        intent.action = null
+    }
+
     private fun readSharedLink(intent: android.content.Intent?) {
         if (intent?.action != android.content.Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return
         val text = intent.getStringExtra(android.content.Intent.EXTRA_TEXT) ?: return
@@ -133,6 +143,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         notificationRouteState.value = NotificationRoute.from(intent)
         readSharedLink(intent)
+        readSharedVideo(intent)
     }
 
     @Inject
@@ -179,6 +190,7 @@ class MainActivity : ComponentActivity() {
         inAppUpdater
         notificationRouteState.value = NotificationRoute.from(intent)
         readSharedLink(intent)
+        readSharedVideo(intent)
         // Household sync hosting (a foreground service with a notification) only runs once a device has been paired.
         lifecycleScope.launch {
             hostController.ensureHostStartedIfInUse(this@MainActivity) {
@@ -242,6 +254,17 @@ class MainActivity : ComponentActivity() {
                         currentScreen = Screen.CHAT
                         sharedLinkState.value = null
                     }
+                }
+                recipeVideoState.value?.let { video ->
+                    com.example.chatgpt_mealplanner.feature.chat.ui.VideoReadDialog(
+                        video = video,
+                        onRead = { text ->
+                            recipeVideoState.value = null
+                            chatLaunch = ChatLaunch.VideoText(text)
+                            currentScreen = Screen.CHAT
+                        },
+                        onDismiss = { recipeVideoState.value = null }
+                    )
                 }
                 /** Where Back goes from the screens opened from the top bar. */
                 var returnScreen by remember { mutableStateOf(Screen.INVENTORY) }
@@ -409,6 +432,7 @@ class MainActivity : ComponentActivity() {
                                     when (launch) {
                                         is ChatLaunch.Send -> chatViewModel.onEvent(ChatUiEvent.SendText(launch.text))
                                         is ChatLaunch.ScanRecipe -> chatViewModel.onEvent(ChatUiEvent.OpenRecipeScan(launch.title))
+                                        is ChatLaunch.VideoText -> chatViewModel.onEvent(ChatUiEvent.SendVideoText(launch.text))
                                     }
                                     chatLaunch = null
                                 }
@@ -528,6 +552,7 @@ class MainActivity : ComponentActivity() {
                             com.example.chatgpt_mealplanner.feature.recipes.RecipesScreen(
                                 onAddFromLink = { url -> chatLaunch = ChatLaunch.Send("Please read this recipe and save it to my recipes: $url"); currentScreen = Screen.CHAT },
                                 onAddFromPhoto = { chatLaunch = ChatLaunch.ScanRecipe(null); currentScreen = Screen.CHAT },
+                                onAddFromVideo = { video -> recipeVideoState.value = video },
                                 onRescanPhoto = { title -> chatLaunch = ChatLaunch.ScanRecipe(title); currentScreen = Screen.CHAT },
                                 onPlanThis = { title -> chatLaunch = ChatLaunch.Send("Please plan a meal using my saved recipe \"$title\"."); currentScreen = Screen.CHAT },
                                 onRescanLink = { title, url -> chatLaunch = ChatLaunch.Send("Please read this page again and update my saved recipe \"$title\": $url"); currentScreen = Screen.CHAT },

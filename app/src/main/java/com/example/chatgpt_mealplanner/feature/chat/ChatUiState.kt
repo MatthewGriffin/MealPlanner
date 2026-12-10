@@ -64,6 +64,8 @@ sealed interface ChatUiEvent {
     data class OpenRecipeScan(val title: String?) : ChatUiEvent
     /** Sends a ready-made message as if typed, such as a recipe link. */
     data class SendText(val text: String) : ChatUiEvent
+    /** The writing read from a recipe video, to be made into a saved recipe. */
+    data class SendVideoText(val videoText: String) : ChatUiEvent
     object ClosePacketScan : ChatUiEvent
     /** Sends the packet as the user chose: the text they checked, or the picture for Claude to read. */
     data class SendPacket(val packet: com.example.chatgpt_mealplanner.core.ai.packet.PacketPhoto, val kitName: String?, val recipe: Boolean = false) : ChatUiEvent

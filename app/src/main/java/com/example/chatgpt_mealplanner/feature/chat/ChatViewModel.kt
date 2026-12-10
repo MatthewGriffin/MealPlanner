@@ -364,6 +364,7 @@ class ChatViewModel @Inject constructor(
                 packetScanRecipeFlow.value = false
                 showPacketScanFlow.value = true
             }
+            is ChatUiEvent.SendVideoText -> sendVideoText(event.videoText)
             is ChatUiEvent.OpenRecipeScan -> {
                 packetScanKitFlow.value = event.title
                 packetScanRecipeFlow.value = true
@@ -505,6 +506,16 @@ class ChatViewModel @Inject constructor(
         val pages = packet.imagesJpegBase64.size
         val shown = text + if (pages == 1) "\n(photo of the $what sent for Claude to read)" else "\n($pages photos of the $what sent for Claude to read)"
         startSend(text, shown, packet)
+    }
+
+    private fun sendVideoText(videoText: String) {
+        if (requestStateHolderFlow.value.requestState == ChatRequestState.IN_FLIGHT) return
+        val text = "Here is a recipe from a video. Please save it to my recipes."
+        startSend(
+            text,
+            "$text\n(writing from the video sent for Claude to read)",
+            com.example.chatgpt_mealplanner.core.ai.packet.PacketPhoto(emptyList(), videoText)
+        )
     }
 
     /** The assistant's own suggestions; for a plan or a recipe card, options for changing it. */
