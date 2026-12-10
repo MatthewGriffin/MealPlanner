@@ -2210,4 +2210,28 @@ private val milkAllergyAndNoCoriander = com.example.chatgpt_mealplanner.contract
         val result = kitOrchestrator(sent, FakeKitInstructionDao()).processUserMessage("default_conversation", "hello") as AiOrchestrationResult.Final
         assertNull(result.kitPacketRequest)
     }
+
+    @Test
+    fun aMealOfferedWithPartsSavesEachPartLinkedToIt() = kotlinx.coroutines.test.runTest {
+        val offer = AiToolCall(
+            toolCallId = "call_roast",
+            toolName = "offer_add_planned_meal",
+            argsJson = """{"title":"Sunday roast","servings":4,"ingredients":[{"displayName":"Gravy granules","quantity":40,"unit":"GRAM"}],"steps":[{"instruction":"Make the gravy granules up and serve with the potatoes"}],"parts":[{"title":"Roast potatoes","ingredients":[{"displayName":"Potatoes","quantity":900,"unit":"GRAM"}],"steps":[{"instruction":"Roast the potatoes for 50 minutes"}]}]}"""
+        )
+        assertTrue(aiToolDispatcher.executeToolCall("default_conversation", ActionAuthorizationContext("msg_1"), offer).success)
+        assertEquals("Roast potatoes", activeProposalStore.getActiveProposal("default_conversation")!!.parts.single().title)
+
+        val add = AiToolCall(toolCallId = "call_add", toolName = "add_planned_meal", argsJson = """{"title":"Sunday roast"}""")
+        val added = aiToolDispatcher.executeToolCall("default_conversation", ActionAuthorizationContext("msg_2", listOf(AuthorizedMutationScope.AddPlannedMealScope("msg_2"))), add)
+
+        val meals = mealDao.getAllMealsWithIngredientsSync()
+        if (added.success) {
+            val roast = meals.single { it.meal.title == "Sunday roast" }
+            val part = meals.single { it.meal.title == "Roast potatoes" }
+            assertEquals(roast.meal.id, part.meal.parentMealId)
+            assertEquals("Potatoes", part.ingredients.single().displayName)
+        } else {
+            org.junit.Assert.fail(added.errorMessage)
+        }
+    }
 }

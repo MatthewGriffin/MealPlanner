@@ -75,7 +75,8 @@ class AiContextBuilder @Inject constructor(
 
         val fourteenDaysAgo = System.currentTimeMillis() - (14 * 24 * 60 * 60 * 1000L)
         val recentCookedEntities = mealDao.getRecentCookedMeals(fourteenDaysAgo)
-        val recentCookedDtos = recentCookedEntities.map {
+        // A part of a bigger meal is not a meal eaten of its own.
+        val recentCookedDtos = recentCookedEntities.filter { it.meal.parentMealId == null }.map {
             RecentMealContextDto(
                 id = it.meal.id,
                 title = it.meal.title,
@@ -86,7 +87,11 @@ class AiContextBuilder @Inject constructor(
         }
 
         val upcomingPlannedEntities = mealDao.getUpcomingPlannedMeals(todayStr, "2099-12-31")
-        val upcomingPlannedDtos = upcomingPlannedEntities.map {
+        // Parts are listed inside their meal, so a day made ahead doesn't read as having its own dinner.
+        val mealIds = upcomingPlannedEntities.map { it.meal.id }.toSet()
+        val partsByMeal = upcomingPlannedEntities.filter { it.meal.parentMealId in mealIds }.groupBy { it.meal.parentMealId }
+        val upcomingPlannedDtos = upcomingPlannedEntities.filterNot { it.meal.parentMealId in mealIds }.map {
+            val parts = partsByMeal[it.meal.id].orEmpty()
             RecentMealContextDto(
                 id = it.meal.id,
                 title = it.meal.title,
@@ -94,7 +99,8 @@ class AiContextBuilder @Inject constructor(
                 status = it.meal.status.name,
                 mealType = it.meal.mealType.name,
                 servings = it.meal.servings,
-                ingredients = it.ingredients.filter { ing -> !ing.optional }.map { ing ->
+                parts = parts.map { part -> "${part.meal.title} (made ${part.meal.date})" },
+                ingredients = (it.ingredients + parts.flatMap { part -> part.ingredients }).filter { ing -> !ing.optional }.map { ing ->
                     "${com.example.chatgpt_mealplanner.core.util.formatQuantityNumber(ing.plannedQuantity)} ${ing.plannedUnit.name.lowercase()} ${ing.displayName}"
                 }
             )

@@ -117,7 +117,13 @@ fun AddEditMealDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(if (initialMeal == null) "Add Planned Meal" else "Edit Planned Meal")
+            Text(
+                when {
+                    initialMeal == null -> "Add Planned Meal"
+                    initialMeal.title.isBlank() && initialMeal.parentMealId != null -> "Add a part"
+                    else -> "Edit Planned Meal"
+                }
+            )
         },
         text = {
             Column {

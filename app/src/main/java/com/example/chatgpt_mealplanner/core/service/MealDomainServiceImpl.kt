@@ -111,8 +111,32 @@ class MealDomainServiceImpl @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
         mealDao.insertMeal(updatedMeal.toEntity())
+        moveParts(mealWithIngredients.meal.toDomainModel(), updatedMeal)
         notifyMealPlanChangedIfMain(newDate)
         return DomainResult.Success(Unit)
+    }
+
+    /** The uncooked parts of a meal. */
+    private suspend fun plannedParts(mealId: String): List<Meal> =
+        partsOf(mealId).filter { it.status == MealStatus.PLANNED }
+
+    override suspend fun partsOf(mealId: String): List<Meal> =
+        mealDao.getAllMealsWithIngredientsSync().map { it.meal.toDomainModel() }.filter { it.parentMealId == mealId }
+
+    /** Parts follow their meal: made the same number of days before it, for the same meal of the day. */
+    private suspend fun moveParts(before: Meal, after: Meal) {
+        if (before.date == after.date && before.mealType == after.mealType) return
+        val days = runCatching {
+            java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(before.date), java.time.LocalDate.parse(after.date))
+        }.getOrDefault(0L)
+        plannedParts(before.id).forEach { part ->
+            // A part never lands in the past because its meal was brought forward.
+            val date = runCatching {
+                maxOf(java.time.LocalDate.parse(part.date).plusDays(days), minOf(java.time.LocalDate.now(), java.time.LocalDate.parse(after.date))).toString()
+            }.getOrDefault(part.date)
+            mealDao.updateMeal(part.copy(date = date, mealType = after.mealType, updatedAt = System.currentTimeMillis()).toEntity())
+            notifyMealPlanChangedIfMain(date)
+        }
     }
 
     override suspend fun replaceMeal(
@@ -139,6 +163,7 @@ class MealDomainServiceImpl @Inject constructor(
             status = existing.meal.status,
             createdAt = existing.meal.createdAt,
             updatedAt = System.currentTimeMillis(),
+            parentMealId = existing.meal.parentMealId,
             rating = existing.meal.rating.takeIf { sameDish },
             ratedAt = existing.meal.ratedAt.takeIf { sameDish }
         )
@@ -152,6 +177,7 @@ class MealDomainServiceImpl @Inject constructor(
         mealDao.insertMealIngredients(newIngredients.map {
             it.copy(id = UUID.randomUUID().toString(), mealId = oldMealId).toEntity()
         })
+        moveParts(existing.meal.toDomainModel(), updatedMeal)
         notifyMealPlanChangedIfMain(updatedMeal.date)
         DomainResult.Success(updatedMeal)
     }
@@ -222,8 +248,9 @@ class MealDomainServiceImpl @Inject constructor(
             } ?: lots.firstOrNull { it.quantityConfidence == QuantityConfidence.UNKNOWN }
                 ?.let { "${it.displayName} (amount in pantry not recorded)" }
         }
-        return usedUpKits.distinct().map { "Marked $it as used up; if you have another, set its amount in your pantry." } +
+        val own = usedUpKits.distinct().map { "Marked $it as used up; if you have another, set its amount in your pantry." } +
             if (unchanged.isEmpty()) emptyList() else listOf("Not changed, so update by hand: ${unchanged.joinToString("; ")}.")
+        return own + plannedParts(mealId).flatMap { stockNotCompared(it.id) }
     }
 
     private fun isUnrecordedKit(lot: InventoryItemEntity) =
@@ -240,7 +267,9 @@ class MealDomainServiceImpl @Inject constructor(
         if (existing.meal.status != MealStatus.PLANNED) {
             return DomainResult.Failure(DomainError.TransactionFailed("Only planned meals can be moved."))
         }
-        mealDao.insertMeal(existing.meal.copy(mealType = mealType, updatedAt = System.currentTimeMillis()))
+        val moved = existing.meal.copy(mealType = mealType, updatedAt = System.currentTimeMillis())
+        mealDao.insertMeal(moved)
+        moveParts(existing.meal.toDomainModel(), moved.toDomainModel())
         notifyMealPlanChangedIfMain(existing.meal.date)
         return DomainResult.Success(Unit)
     }
@@ -313,6 +342,12 @@ class MealDomainServiceImpl @Inject constructor(
                 }
             }
 
+            // Uncooked parts go with their meal; cooked ones stay as history.
+            plannedParts(mealId).forEach { part ->
+                val removed = deletePlannedMeal(part.id)
+                if (removed is DomainResult.Failure) return@runInDomainTransaction removed
+            }
+
             // The feed events and FK-cascading meal deletion share this Room transaction.
             // A Follower can replay each exact request ID later, including after being offline.
             mealDao.deleteMeal(mealId)
@@ -335,6 +370,7 @@ class MealDomainServiceImpl @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
         mealDao.insertMeal(updatedMeal.toEntity())
+        plannedParts(mealId).forEach { markMealSkipped(it.id) }
         return DomainResult.Success(Unit)
     }
 
@@ -353,6 +389,7 @@ class MealDomainServiceImpl @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
         mealDao.insertMeal(updatedMeal.toEntity())
+        plannedParts(mealId).forEach { markMealCancelled(it.id) }
         return DomainResult.Success(Unit)
     }
 
@@ -371,6 +408,8 @@ class MealDomainServiceImpl @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
         mealDao.insertMeal(updatedMeal.toEntity())
+        partsOf(mealId).filter { it.status == MealStatus.SKIPPED || it.status == MealStatus.CANCELLED }
+            .forEach { restoreMealToPlanned(it.id) }
         return DomainResult.Success(Unit)
     }
 
@@ -393,7 +432,11 @@ class MealDomainServiceImpl @Inject constructor(
             return DomainResult.Success(Unit)
         }
         val result = markMealCookedInTransaction(mealId, actualIngredientOverrides, substitutions, leftoverStorageLocation)
-        if (result is DomainResult.Success && planned != null) addPantryPortions(planned, leftoverStorageLocation)
+        if (result is DomainResult.Success && planned != null) {
+            addPantryPortions(planned, leftoverStorageLocation)
+            // Serving the meal means its parts were made, including any not ticked off on their own.
+            plannedParts(mealId).forEach { markMealCooked(it.id, emptyList(), emptyList(), leftoverStorageLocation) }
+        }
         return result
     }
 

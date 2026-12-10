@@ -59,44 +59,27 @@ internal object ToolSchemas {
                         put("description", "Pans, trays and tools needed")
                         putJsonObject("items") { put("type", "string") }
                     }
-                    putJsonObject("steps") {
+                    steps("Every method stage, in the order it happens")
+                    putJsonObject("parts") {
                         put("type", "array")
-                        put("description", "Every method stage, in the order it happens")
-                        put("minItems", 1)
+                        put("description", "Only for a bigger meal made of separate dishes or components that each deserve their own recipe and can be made on their own, such as the meat, roast potatoes and Yorkshire puddings of a roast, or the sauces of a lasagne. Each part carries its own ingredients and method; the top-level ingredients and steps then cover only what is left (gravy, simple vegetables, putting it together and serving) and must not repeat the parts'. Leave out for an ordinary single dish")
                         putJsonObject("items") {
                             put("type", "object")
                             putJsonObject("properties") {
-                                string("instruction", "One stage, with heat or oven temperature, time and how to tell it is ready")
-                                number("durationMinutes", "Minutes this stage takes")
+                                string("title", "The part's name, such as Yorkshire puddings")
+                                number("daysAhead", "How many days before the meal to make it: 0 (the same day) unless it really keeps and the user wants to get ahead")
+                                number("prepMinutes", "Preparation time in minutes")
+                                number("cookMinutes", "Cooking time in minutes")
+                                ingredients("This part's ingredients, in amounts for the same servings as the meal")
+                                steps("This part's method, in order")
                             }
-                            putJsonArray("required") { add("instruction") }
+                            putJsonArray("required") { add("title"); add("ingredients"); add("steps") }
                         }
                     }
                 } else {
                     string("instructions", "Complete step-by-step cooking instructions for the recipe")
                 }
-                putJsonObject("ingredients") {
-                    put("type", "array")
-                    put("description", "List of required ingredients for the meal")
-                    put("minItems", 1)
-                    putJsonObject("items") {
-                        put("type", "object")
-                        putJsonObject("properties") {
-                            string("displayName", "Ingredient display name")
-                            number("quantity", "Quantity needed")
-                            choice("unit", "Use the unit the pantry records the item in. Otherwise UNIT for foods bought by the item (onions, eggs, lemons, buns), and GRAM or MILLILITRE for everything else, including meat, fish and small amounts, not spoons", QuantityUnit.entries.map { it.name })
-                            string("measure", "Kitchen measure for small amounts, such as 1 tsp, matching the method")
-                            boolean("optional", "True if the dish works without it")
-                            string("substitute", "A good swap if there is one")
-                            string("canonicalIngredientId", "Optional canonical ingredient ID")
-                        }
-                        putJsonArray("required") {
-                            add("displayName")
-                            add("quantity")
-                            add("unit")
-                        }
-                    }
-                }
+                ingredients("List of required ingredients for the meal")
             }
             AiToolId.GET_INVENTORY_FOR_INGREDIENT -> {
                 string("canonicalIngredientId", "Canonical ingredient ID (e.g. ING_MILK)")
@@ -203,6 +186,47 @@ internal object ToolSchemas {
             put("type", "string")
             put("description", description)
             putJsonArray("enum") { values.forEach { add(it) } }
+        }
+    }
+
+    private fun JsonObjectBuilder.steps(description: String) {
+        putJsonObject("steps") {
+            put("type", "array")
+            put("description", description)
+            put("minItems", 1)
+            putJsonObject("items") {
+                put("type", "object")
+                putJsonObject("properties") {
+                    string("instruction", "One stage, with heat or oven temperature, time and how to tell it is ready")
+                    number("durationMinutes", "Minutes this stage takes")
+                }
+                putJsonArray("required") { add("instruction") }
+            }
+        }
+    }
+
+    private fun JsonObjectBuilder.ingredients(description: String) {
+        putJsonObject("ingredients") {
+            put("type", "array")
+            put("description", description)
+            put("minItems", 1)
+            putJsonObject("items") {
+                put("type", "object")
+                putJsonObject("properties") {
+                    string("displayName", "Ingredient display name")
+                    number("quantity", "Quantity needed")
+                    choice("unit", "Use the unit the pantry records the item in. Otherwise UNIT for foods bought by the item (onions, eggs, lemons, buns), and GRAM or MILLILITRE for everything else, including meat, fish and small amounts, not spoons", QuantityUnit.entries.map { it.name })
+                    string("measure", "Kitchen measure for small amounts, such as 1 tsp, matching the method")
+                    boolean("optional", "True if the dish works without it")
+                    string("substitute", "A good swap if there is one")
+                    string("canonicalIngredientId", "Optional canonical ingredient ID")
+                }
+                putJsonArray("required") {
+                    add("displayName")
+                    add("quantity")
+                    add("unit")
+                }
+            }
         }
     }
 

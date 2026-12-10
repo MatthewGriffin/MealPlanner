@@ -9,6 +9,8 @@ interface MealRepository {
     fun observeMealsForDate(date: String): Flow<List<MealWithIngredients>>
     fun observeMealsForWeek(startDate: String, endDate: String): Flow<List<MealWithIngredients>>
     fun observeAllMealTitles(): Flow<Map<String, String>>
+    /** Meals made of parts, and the parts, whatever their dates. */
+    fun observeLinkedMeals(): Flow<List<MealWithIngredients>>
     suspend fun getMealWithIngredients(mealId: String): MealWithIngredients?
     suspend fun insertMealWithIngredients(meal: Meal, ingredients: List<MealIngredient>)
     suspend fun updateMeal(meal: Meal)

@@ -48,6 +48,7 @@ private object UnavailableMealRepository : MealRepository {
     override fun observeMealsForDate(date: String) = kotlinx.coroutines.flow.emptyFlow<List<com.example.chatgpt_mealplanner.core.model.MealWithIngredients>>()
     override fun observeMealsForWeek(startDate: String, endDate: String) = kotlinx.coroutines.flow.emptyFlow<List<com.example.chatgpt_mealplanner.core.model.MealWithIngredients>>()
     override fun observeAllMealTitles() = kotlinx.coroutines.flow.emptyFlow<Map<String, String>>()
+    override fun observeLinkedMeals() = kotlinx.coroutines.flow.emptyFlow<List<com.example.chatgpt_mealplanner.core.model.MealWithIngredients>>()
     override suspend fun getMealWithIngredients(mealId: String): com.example.chatgpt_mealplanner.core.model.MealWithIngredients? = null
     override suspend fun insertMealWithIngredients(meal: Meal, ingredients: List<MealIngredient>) = error("Meal repository is unavailable")
     override suspend fun updateMeal(meal: Meal) = error("Meal repository is unavailable")
@@ -731,7 +732,7 @@ class ChatViewModel @Inject constructor(
                 val openSlots = if (extraPortions > freedSlots.size * proposal.servings) {
                     val from = java.time.LocalDate.parse(mealDate)
                     val taken = mealRepository.getUpcomingPlannedMeals(from.toString(), from.plusDays(14).toString())
-                        .filter { it.meal.mealType == slotType && it.meal.id != existingMeal?.id && it.meal.id !in oldLeftoverDays.map { d -> d.id } }
+                        .filter { it.meal.parentMealId == null && it.meal.mealType == slotType && it.meal.id != existingMeal?.id && it.meal.id !in oldLeftoverDays.map { d -> d.id } }
                         .map { it.meal.date }.toSet()
                     (1..14).map { from.plusDays(it.toLong()) }.filter { it.toString() !in taken }
                         .map { com.example.chatgpt_mealplanner.core.util.PlanSlot(it, slotType) }
@@ -791,7 +792,7 @@ class ChatViewModel @Inject constructor(
                         updateProposalMessageAsApproved(messageId, "Saved '${meal.title}' to your meal plan.")
                         latestProposalFlow.value = null
                         oldLeftoverDays.forEach { mealDomainService.deletePlannedMeal(it.id) }
-                        val leftoverNote = planLeftoverDays(meal, placement)
+                        val leftoverNote = saveParts(meal, proposal) + planLeftoverDays(meal, placement)
                         continuePlanAfterSave(meal.title)
                         runCatching { orchestrator.clearPendingMealProposal("default_conversation") }
                         if (linkedRequest != null) {
@@ -819,6 +820,48 @@ class ChatViewModel @Inject constructor(
                 isSavingProposalFlow.value = false
             }
         }
+    }
+
+    /**
+     * Each part of a bigger meal becomes a planned meal linked to it, and is kept in the saved recipes to use
+     * again. An edit that sends parts replaces the uncooked ones; one that sends none leaves them alone.
+     */
+    private suspend fun saveParts(meal: Meal, proposal: MealProposal): String {
+        if (proposal.parts.isEmpty()) return ""
+        val old = mealDomainService.partsOf(meal.id)
+        old.filter { it.status == com.example.chatgpt_mealplanner.core.model.MealStatus.PLANNED }
+            .forEach { mealDomainService.deletePlannedMeal(it.id) }
+        val cooked = old.filter { it.status == com.example.chatgpt_mealplanner.core.model.MealStatus.COOKED }
+            .map { it.title.lowercase() }.toSet()
+        val failed = com.example.chatgpt_mealplanner.core.util.MealParts.build(meal, proposal)
+            .filterNot { it.first.title.lowercase() in cooked }
+            .filter { (part, ingredients) -> mealDomainService.createPlannedMeal(part, ingredients) is DomainResult.Failure }
+        proposal.parts.forEach { savePartRecipe(it, proposal.servings) }
+        return if (failed.isEmpty()) " With ${proposal.parts.size} parts." else " Could not add: ${failed.joinToString { it.first.title }}."
+    }
+
+    /** A recipe of the same name that is already saved is left as it is. */
+    private suspend fun savePartRecipe(part: com.example.chatgpt_mealplanner.contract.MealPart, servings: Int) {
+        val dao = savedRecipeDao ?: return
+        val key = com.example.chatgpt_mealplanner.core.database.dao.normalizeRecipeTitle(part.title)
+        if (dao.getByTitle(key) != null) return
+        val ingredients = part.ingredients.joinToString("\n") {
+            "- " + com.example.chatgpt_mealplanner.core.util.formatQuantityAndUnit(it.quantity, com.example.chatgpt_mealplanner.core.model.parseQuantityUnit(it.unit)) + " " + it.displayName
+        }
+        val method = part.steps.mapIndexed { index, step -> "${index + 1}. ${step.instruction}" }.joinToString("\n")
+        val now = System.currentTimeMillis()
+        dao.upsert(
+            com.example.chatgpt_mealplanner.core.database.entity.SavedRecipeEntity(
+                normalizedTitle = key,
+                title = part.title,
+                servings = servings,
+                recipeText = "Ingredients\n$ingredients\n\nMethod\n$method",
+                source = "ASSISTANT",
+                sourceNote = null,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
     }
 
     /**

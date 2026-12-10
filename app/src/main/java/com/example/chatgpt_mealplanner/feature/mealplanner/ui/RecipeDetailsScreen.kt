@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.chatgpt_mealplanner.core.model.MealRating
@@ -96,11 +97,11 @@ fun RecipeDetailsScreen(
     onNavigateBack: () -> Unit,
     onCookNowClicked: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onAdjustWithAiRequest: (com.example.chatgpt_mealplanner.core.database.entity.MealChangeRequestEntity) -> Unit = {}
+    onAdjustWithAiRequest: (com.example.chatgpt_mealplanner.core.database.entity.MealChangeRequestEntity) -> Unit = {},
+    onOpenMeal: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val allMeals = uiState.mealsForSelectedDate + uiState.recentCookedMeals
-    val mealWithIngredients = allMeals.firstOrNull { it.meal.id == plannedMealId }
+    val mealWithIngredients = uiState.findMeal(plannedMealId)
 
     Column(
         modifier = modifier.fillMaxSize()
@@ -200,8 +201,52 @@ fun RecipeDetailsScreen(
                     }
                 }
 
+                val parent = meal.parentMealId?.let { uiState.findMeal(it)?.meal }
+                if (parent != null) {
+                    item(key = "part_of") {
+                        Column {
+                            androidx.compose.material3.TextButton(onClick = { onOpenMeal(parent.id) }) {
+                                Text("Part of ${parent.title} on ${shortDate(parent.date)}")
+                            }
+                            if (!uiState.isFollower && meal.status == com.example.chatgpt_mealplanner.core.model.MealStatus.PLANNED) {
+                                val daysAhead = runCatching {
+                                    java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(meal.date), java.time.LocalDate.parse(parent.date)).toInt()
+                                }.getOrDefault(0)
+                                MakeOnPicker(parent.date, daysAhead) {
+                                    viewModel.onEvent(MealPlannerUiEvent.MovePart(meal.id, com.example.chatgpt_mealplanner.core.util.MealParts.dateFor(parent.date, it)))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val parts = uiState.partsOf(meal.id)
+                val canAddPart = !uiState.isFollower && meal.parentMealId == null &&
+                    meal.status == com.example.chatgpt_mealplanner.core.model.MealStatus.PLANNED &&
+                    com.example.chatgpt_mealplanner.core.util.LeftoverMeals.sourceMealId(meal.notes) == null
+                if (parts.isNotEmpty() || canAddPart) {
+                    item(key = "parts") {
+                        SectionCard("Parts") {
+                            if (parts.isEmpty()) {
+                                Text(
+                                    "Split a big meal into parts, each with its own recipe, to make some of it ahead.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            parts.forEach { MealPartRow(it.meal, onClick = { onOpenMeal(it.meal.id) }) }
+                            if (canAddPart) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { viewModel.onEvent(MealPlannerUiEvent.RequestAddPart(meal)) },
+                                    modifier = Modifier.testTag("add-meal-part")
+                                ) { Text("Add a part") }
+                            }
+                        }
+                    }
+                }
+
                 item {
-                    SectionCard("Ingredients") {
+                    SectionCard(if (parts.isEmpty()) "Ingredients" else "To finish and serve") {
                         ingredients.forEachIndexed { index, ing ->
                             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Row(
@@ -335,6 +380,13 @@ fun RecipeDetailsScreen(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                         )
                     } else {
+                        if (parts.any { it.meal.status == com.example.chatgpt_mealplanner.core.model.MealStatus.PLANNED }) {
+                            Text(
+                                "Cooking the meal also marks any part not yet cooked, and takes its ingredients from your pantry.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Button(
                             onClick = { onCookNowClicked(meal.id) },
                             modifier = Modifier.fillMaxWidth()

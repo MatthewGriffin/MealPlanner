@@ -51,8 +51,7 @@ fun CookNowScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val allMeals = uiState.mealsForSelectedDate + uiState.recentCookedMeals
-    val mealWithIngredients = allMeals.firstOrNull { it.meal.id == plannedMealId }
+    val mealWithIngredients = uiState.findMeal(plannedMealId)
 
     // Ingredients whose name matched nothing in the pantry can be pointed at the pantry item that is the same thing.
     val picked = remember(plannedMealId) { mutableStateMapOf<String, com.example.chatgpt_mealplanner.core.model.InventoryItem>() }

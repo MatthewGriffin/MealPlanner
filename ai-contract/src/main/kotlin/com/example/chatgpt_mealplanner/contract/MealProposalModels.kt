@@ -93,7 +93,12 @@ data class MealProposal(
     /** Id of an existing planned meal this recipe edits (scaled, changed): saving updates that meal in place. */
     val replacesMealId: String? = null,
     /** Estimated nutrition for one portion, shown on the card and kept with the saved method. */
-    val nutrition: NutritionPerPortion? = null
+    val nutrition: NutritionPerPortion? = null,
+    /**
+     * Parts of a bigger meal that have their own recipe (the potatoes and puddings of a roast). [ingredients] and
+     * [steps] then cover only what is left: finishing off and serving.
+     */
+    val parts: List<MealPart> = emptyList()
 ) {
     /** Null when the recipe gave no time, so a card never shows an invented one. */
     fun totalMinutes(): Int? =
@@ -120,6 +125,33 @@ data class MealProposal(
     }
 }
 
+/** One part of a bigger meal, with its own ingredients and method. It can be made some days before the meal. */
+@Serializable
+data class MealPart(
+    val title: String,
+    val ingredients: List<ProposedIngredient>,
+    val steps: List<RecipeStep> = emptyList(),
+    val daysAhead: Int = 0,
+    val prepMinutes: Int? = null,
+    val cookMinutes: Int? = null
+) {
+    /** The part on its own, so it can be checked and written down like any recipe. */
+    fun asProposal(meal: MealProposal): MealProposal = MealProposal(
+        title = title,
+        mealType = meal.mealType,
+        suggestedDate = meal.suggestedDate,
+        servings = meal.servings,
+        batchPortions = meal.servings,
+        immediatePortions = meal.servings,
+        leftoverPortions = 0,
+        ingredients = ingredients,
+        steps = steps,
+        prepMinutes = prepMinutes,
+        cookMinutes = cookMinutes,
+        reasoningSummary = ""
+    )
+}
+
 @Serializable
 data class ValidatedProposedIngredient(
     val ingredient: ProposedIngredient,
@@ -135,7 +167,9 @@ data class ValidatedMealProposal(
     val shoppingNeeded: Boolean,
     val status: RecipeValidationStatus,
     val issues: List<String> = emptyList(),
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** Stock checks for each of the proposal's parts, in the same order. */
+    val partIngredients: List<List<ValidatedProposedIngredient>> = emptyList()
 ) {
     fun canBeSaved(): Boolean = status != RecipeValidationStatus.INVALID
 }

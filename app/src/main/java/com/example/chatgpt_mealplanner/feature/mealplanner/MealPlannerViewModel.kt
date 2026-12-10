@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -105,7 +106,8 @@ class MealPlannerViewModel @Inject constructor(
         mealToCookFlow,
         mealToAddOrEditFlow,
         showAddDialogFlow,
-        allChangeRequestsFlow
+        allChangeRequestsFlow,
+        mealRepository.observeLinkedMeals().onStart { emit(emptyList()) }
     ) { flows ->
         MealPlannerUiState(
             selectedDate = flows[0] as String,
@@ -120,6 +122,7 @@ class MealPlannerViewModel @Inject constructor(
             showAddDialog = flows[8] as Boolean,
             allChangeRequests = flows[9] as List<com.example.chatgpt_mealplanner.core.database.entity.MealChangeRequestEntity>,
             isFollower = appRoleResolver.isFollower(),
+            linkedMeals = flows[10] as List<MealWithIngredients>,
             mealTitleMap = (flows[2] as? SelectedDateMeals)?.takeIf { it.date == flows[0] }?.meals.orEmpty().associate { it.meal.id to it.meal.title }
         )
     }.onEach { state ->
@@ -208,6 +211,21 @@ class MealPlannerViewModel @Inject constructor(
                 showAddDialogFlow.value = false
             }
             is MealPlannerUiEvent.SaveMeal -> saveMeal(event.meal, event.ingredients)
+            is MealPlannerUiEvent.RequestAddPart -> {
+                val template = Meal(
+                    id = java.util.UUID.randomUUID().toString(),
+                    date = event.meal.date,
+                    mealType = event.meal.mealType,
+                    title = "",
+                    servings = event.meal.servings,
+                    batchPortions = event.meal.servings,
+                    immediatePortions = event.meal.servings,
+                    parentMealId = event.meal.id
+                )
+                mealToAddOrEditFlow.value = MealWithIngredients(template, emptyList())
+                showAddDialogFlow.value = true
+            }
+            is MealPlannerUiEvent.MovePart -> movePart(event.mealId, event.date)
             is MealPlannerUiEvent.DeleteMeal -> deleteMeal(event.mealId)
             is MealPlannerUiEvent.ChangeMealSlot -> changeMealSlot(event.mealId, event.mealType)
             is MealPlannerUiEvent.RequestCookMeal -> mealToCookFlow.value = event.mealWithIngredients
@@ -245,6 +263,13 @@ class MealPlannerViewModel @Inject constructor(
                     userMessageFlow.value = formatDomainError(result.error)
                 }
             }
+        }
+    }
+
+    private fun movePart(mealId: String, date: String) {
+        viewModelScope.launch {
+            val result = mealDomainService.moveMeal(mealId, date)
+            if (result is DomainResult.Failure) userMessageFlow.value = formatDomainError(result.error)
         }
     }
 

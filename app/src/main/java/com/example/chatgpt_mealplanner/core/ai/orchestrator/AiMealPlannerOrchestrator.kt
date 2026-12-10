@@ -1022,7 +1022,8 @@ class AiMealPlannerOrchestrator @Inject constructor(
             equipment = pending.offer?.equipment.orEmpty(),
             worthAdding = pending.offer?.worthAdding.orEmpty(),
             reasoningSummary = pending.offer?.reasoningSummary.orEmpty(),
-            source = pending.offer?.source
+            source = pending.offer?.source,
+            parts = pending.offer?.parts.orEmpty()
         )
     }
 
@@ -1060,6 +1061,16 @@ class AiMealPlannerOrchestrator @Inject constructor(
             sb.append("\n**Method:**\n")
             sb.append(pending.instructions.trim())
             sb.append("\n")
+        }
+
+        pending.offer?.parts.orEmpty().forEach { part ->
+            sb.append("\n**Part: ${part.title}**\n")
+            part.ingredients.forEach {
+                val unit = com.example.chatgpt_mealplanner.core.model.parseQuantityUnit(it.unit)
+                sb.append("• ").append(it.displayName).append(" — ")
+                    .append(com.example.chatgpt_mealplanner.core.util.formatQuantityAndUnit(it.quantity, unit)).append("\n")
+            }
+            part.steps.forEachIndexed { index, step -> sb.append("${index + 1}. ${step.instruction}\n") }
         }
 
         sb.append("\n\nReview this recipe card and select **Save meal** when you're ready. No changes have been saved yet.")
@@ -1284,6 +1295,12 @@ class AiMealPlannerOrchestrator @Inject constructor(
         4. When replacing a recipe because the user asked for a change, fill changeSummary with what is different in the new meal; otherwise it may be null.
         5. EDITING A PLANNED MEAL: to scale, change or fix a meal that is already planned (status PLANNED in upcomingPlannedMeals), never delete it and never add a second copy. Call 'offer_add_planned_meal' with the full corrected recipe (every ingredient rescaled and the method adjusted) and set replacesMealId to that meal's id. Saving the card updates the meal in place, keeps its day and slot, and re-plans its leftover days: the days "Leftovers: <title>" that belong to it are freed and rebuilt from the new batchPortions, servings, extrasPlan and extraDates. So to change only the leftovers (more or fewer days, freeze them instead) offer the same recipe again with replacesMealId and the new batchPortions/extrasPlan/extraDates. Edit the meal named in the title of a leftovers day, never the leftovers day itself. A meal with status COOKED cannot be edited: say so, and offer a new meal if they want one. Tell the user the card will update the meal rather than add one.
         6. COOKED BATCHES: once a batch is cooked its leftovers are real. When the user corrects how many portions remain (ate more, made extra, froze fewer), call 'get_available_leftovers' if you need the id, then 'adjust_leftover_portions' with the new total; the pantry's "Leftover ..." item is the one record of what is left, so this changes it. Say it is done only when the tool reports success.
+
+        BIGGER MEALS WITH PARTS:
+        1. A meal made of separate components (a roast dinner, a mezze, a lasagne with its sauces, a curry with homemade naan) goes in ONE 'offer_add_planned_meal' call for that day and slot, with each component that deserves its own recipe in parts. Never offer the components as separate meals or cards. The top-level ingredients and steps cover only what is left over: gravy, plain vegetables, assembling and serving, with timings that say when each part goes in so everything is ready together.
+        2. Set daysAhead above 0 only for a part that keeps well, when the user wants to get ahead or asks for a day.
+        3. If a part matches a title in savedRecipes, call 'get_saved_recipe' and use that recipe.
+        4. upcomingPlannedMeals lists a meal's parts in parts. To change the meal or one of its parts, offer the whole meal again with replacesMealId and every part.
 
         MEAL PLANS (several meals or days):
         1. The app counts the meals of a plan and asks you for them one at a time. Each request names the slot (for example "Meal 2 of 5: Tue 17 Nov dinner, date 2026-11-17, mealType DINNER"). Propose ONLY that slot, as a normal single recipe (see SINGLE RECIPE: call 'offer_add_planned_meal' with that date and mealType). Never write the other meals or a list of the plan, and never ask whether to continue: the app moves on after the user saves.

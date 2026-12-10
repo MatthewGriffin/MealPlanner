@@ -17,8 +17,12 @@ internal object MealProposalSaveResolver {
         latestValidatedProposal: ValidatedMealProposal?,
         latestProposedAction: AiProposedAction?
     ): MealProposal {
-        return (latestProposedAction as? AiProposedAction.SaveMeal)?.proposal
+        val chosen = (latestProposedAction as? AiProposedAction.SaveMeal)?.proposal
             ?: latestValidatedProposal?.proposal
             ?: uiProposal
+        // The day each part is made is picked on the card, so it comes from there.
+        return chosen.copy(parts = chosen.parts.map { part ->
+            uiProposal.parts.firstOrNull { it.title == part.title }?.let { part.copy(daysAhead = it.daysAhead) } ?: part
+        })
     }
 }

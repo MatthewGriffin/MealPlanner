@@ -33,7 +33,8 @@ data class MealEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val rating: MealRating? = null,
-    val ratedAt: Long? = null
+    val ratedAt: Long? = null,
+    val parentMealId: String? = null
 )
 
 /** One saved meal's title and the rating it was given. */
@@ -60,7 +61,8 @@ fun MealEntity.toDomainModel(): Meal = Meal(
     createdAt = createdAt,
     updatedAt = updatedAt,
     rating = rating,
-    ratedAt = ratedAt
+    ratedAt = ratedAt,
+    parentMealId = parentMealId
 )
 
 fun Meal.toEntity(): MealEntity = MealEntity(
@@ -81,5 +83,6 @@ fun Meal.toEntity(): MealEntity = MealEntity(
     createdAt = createdAt,
     updatedAt = updatedAt,
     rating = rating,
-    ratedAt = ratedAt
+    ratedAt = ratedAt,
+    parentMealId = parentMealId
 )

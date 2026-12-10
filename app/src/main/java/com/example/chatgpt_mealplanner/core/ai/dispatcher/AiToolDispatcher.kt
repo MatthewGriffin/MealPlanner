@@ -436,13 +436,14 @@ class AiToolDispatcher @Inject constructor(
         val endDate = today.plusDays(7).toString()
 
         val plannedEntities = mealDao.getUpcomingPlannedMeals(startDate, endDate)
+        val titles = plannedEntities.associate { it.meal.id to it.meal.title }
 
         val dtos = plannedEntities.map { withIngs ->
             MealAiDto(
                 id = withIngs.meal.id,
                 date = withIngs.meal.date,
                 mealType = withIngs.meal.mealType.name,
-                title = withIngs.meal.title,
+                title = withIngs.meal.title + titles[withIngs.meal.parentMealId]?.let { " (part of $it)" }.orEmpty(),
                 servings = withIngs.meal.servings,
                 status = withIngs.meal.status.name,
                 ingredients = withIngs.ingredients.map { ing ->
@@ -683,17 +684,27 @@ class AiToolDispatcher @Inject constructor(
             extrasPlan = extractStringArg(argsJson, "extrasPlan")?.trim()?.uppercase()?.takeIf { it == "FREEZE" || it == "PLAN_DAYS" },
             extraDates = parseStringArray(argsJson, "extraDates"),
             reasoningSummary = extractStringArg(argsJson, "whyThisSuits").orEmpty(),
-            source = extractStringArg(argsJson, "basedOn")?.trim()?.ifBlank { null }
+            source = extractStringArg(argsJson, "basedOn")?.trim()?.ifBlank { null },
+            parts = parseMealParts(argsJson)
         )
+
+        val incompletePart = proposal.parts.firstOrNull { it.title.isBlank() || it.ingredients.isEmpty() || it.steps.isEmpty() }
+        if (incompletePart != null) {
+            logDiagnostic("OFFER_CAPTURE", "conversationId=\"$conversationId\" stored=false reason=\"OFFER_PART_INCOMPLETE\"")
+            return DomainResult.Failure(DomainError.TransactionFailed("OFFER_NEEDS_CHANGES: Every part needs a title, its own ingredients and its own steps. Call offer_add_planned_meal again with these fixed."))
+        }
 
         val checks = com.example.chatgpt_mealplanner.core.ai.validation.RecipeOfferChecks
         val preferences = cookingPreferences.current()
-        val problems = checks.problems(proposal, preferences)
+        val problems = checks.problems(proposal, preferences) +
+            proposal.parts.flatMap { part -> checks.problems(part.asProposal(proposal), preferences).map { "${part.title}: $it" } }
         if (problems.isNotEmpty()) {
             logDiagnostic("OFFER_CAPTURE", "conversationId=\"$conversationId\" stored=false reason=\"OFFER_NEEDS_CHANGES\"")
             return DomainResult.Failure(DomainError.TransactionFailed("OFFER_NEEDS_CHANGES: ${problems.joinToString(" ")} Call offer_add_planned_meal again with these fixed."))
         }
-        val queries = checks.queries(proposal, instructionsStr, preferences)
+        val queries = checks.queries(proposal, instructionsStr, preferences) + proposal.parts.flatMap { part ->
+            checks.queries(part.asProposal(proposal), part.steps.joinToString("\n") { it.instruction }, preferences).map { "${part.title}: $it" }
+        }
         activeProposalStore.setActiveProposal(conversationId, proposal)
         logDiagnostic("PROPOSAL_CAPTURE", "conversationId=\"$conversationId\" title=\"${proposal.title}\" mealType=\"${proposal.mealType}\" suggestedDate=\"${proposal.suggestedDate}\" ingredientCount=${proposal.ingredients.size} stored=true")
 
@@ -767,7 +778,10 @@ class AiToolDispatcher @Inject constructor(
         }
 
         val preferences = cookingPreferences.current()
-        val conflicts = ingredientsList.flatMap {
+        val offered = (activeProposal ?: pending?.offer)?.takeIf { it.title.equals(title, ignoreCase = true) }
+        val conflicts = (ingredientsList + offered?.parts.orEmpty().flatMap { part ->
+            com.example.chatgpt_mealplanner.core.util.MealParts.ingredientsFor("", part)
+        }).flatMap {
             com.example.chatgpt_mealplanner.core.ai.validation.DietaryRules.conflicts(it.displayName, preferences)
         }
         if (conflicts.isNotEmpty()) {
@@ -833,6 +847,11 @@ class AiToolDispatcher @Inject constructor(
         val result = mealDomainService.createPlannedMeal(mealModel, mealIngredients)
         return when (result) {
             is DomainResult.Success -> {
+                offered?.let { proposal ->
+                    com.example.chatgpt_mealplanner.core.util.MealParts.build(mealModel, proposal).forEach { (part, partIngredients) ->
+                        mealDomainService.createPlannedMeal(part, partIngredients)
+                    }
+                }
                 val verified = mealDao.getMealWithIngredients(mealId)
                 if (verified == null) {
                     logDiagnostic("ADD_MEAL_TRACE", "CRITICAL_INSERTION_FAILURE mealId=$mealId")
@@ -884,6 +903,31 @@ class AiToolDispatcher @Inject constructor(
             .mapIndexed { index, (instruction, minutes) ->
                 com.example.chatgpt_mealplanner.contract.RecipeStep(order = index + 1, instruction = instruction, durationMinutes = minutes)
             }
+
+    /** Each part is a small recipe, so the same readers work on its own JSON. */
+    private fun parseMealParts(argsJson: String): List<com.example.chatgpt_mealplanner.contract.MealPart> =
+        jsonArrayArg(argsJson, "parts").mapNotNull { it as? kotlinx.serialization.json.JsonObject }.map { part ->
+            val own = part.toString()
+            val details = parseIngredientDetails(own)
+            com.example.chatgpt_mealplanner.contract.MealPart(
+                title = part.text("title").orEmpty().trim(),
+                ingredients = parseIngredientsArray(own, "").map {
+                    com.example.chatgpt_mealplanner.contract.ProposedIngredient(
+                        canonicalIngredientId = it.canonicalIngredientId,
+                        displayName = it.displayName,
+                        quantity = it.plannedQuantity,
+                        unit = it.plannedUnit.name,
+                        optional = it.optional,
+                        measure = details[it.displayName]?.first,
+                        substitute = details[it.displayName]?.second
+                    )
+                },
+                steps = parseRecipeSteps(own),
+                daysAhead = (extractDoubleArg(own, "daysAhead")?.toInt() ?: 0).coerceIn(0, com.example.chatgpt_mealplanner.core.util.MealParts.MOST_DAYS_AHEAD),
+                prepMinutes = extractDoubleArg(own, "prepMinutes")?.toInt()?.takeIf { it >= 0 },
+                cookMinutes = extractDoubleArg(own, "cookMinutes")?.toInt()?.takeIf { it >= 0 }
+            )
+        }
 
     private fun parseStringArray(argsJson: String, key: String): List<String> =
         jsonArrayArg(argsJson, key).mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.ifBlank { null } }
