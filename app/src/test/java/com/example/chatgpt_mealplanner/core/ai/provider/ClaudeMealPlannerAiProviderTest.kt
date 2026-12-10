@@ -347,10 +347,23 @@ class ClaudeMealPlannerAiProviderTest {
     @Test
     fun cutOffAndRefusedReplies_areErrors() = runBlocking {
         server.enqueue(reply("max_tokens", text("Here is half a rec")))
+        server.enqueue(reply("max_tokens", text("Half again")))
         server.enqueue(reply("refusal", text("")))
 
         assertEquals("RESPONSE_TRUNCATED", (provider.send(request()) as AiProviderResponse.Error).code)
         assertEquals("RESPONSE_BLOCKED", (provider.send(request()) as AiProviderResponse.Error).code)
+    }
+
+    @Test
+    fun aCutOffReply_isAskedAgainWithLessThinking() = runBlocking {
+        server.enqueue(reply("max_tokens", text("Half")))
+        server.enqueue(textReply("The whole recipe"))
+
+        val response = provider.send(request())
+
+        assertEquals("The whole recipe", (response as AiProviderResponse.FinalResponse).text)
+        assertEquals("medium", nextBody()["output_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+        assertEquals("low", nextBody()["output_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
     }
 
     @Test

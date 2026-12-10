@@ -106,7 +106,7 @@ class AiMealPlannerOrchestrator @Inject constructor(
         }
 
         val isAffirmative = com.example.chatgpt_mealplanner.core.ai.context.UserMessageIntentClassifier.isAffirmativeConfirmation(userMessageText)
-        val isNegative = com.example.chatgpt_mealplanner.core.ai.context.UserMessageIntentClassifier.isNegativeConfirmation(userMessageText)
+        val isNegative = com.example.chatgpt_mealplanner.core.ai.context.UserMessageIntentClassifier.isNegativeConfirmation(userMessageText, initialPending)
 
         val turnId = "turn_${System.currentTimeMillis()}"
         val traceLog = """

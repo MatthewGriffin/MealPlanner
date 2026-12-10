@@ -2234,4 +2234,21 @@ private val milkAllergyAndNoCoriander = com.example.chatgpt_mealplanner.contract
             org.junit.Assert.fail(added.errorMessage)
         }
     }
+
+    @Test
+    fun askingForAChangeToARecipeCardGoesToClaudeWithTheCardStillWaiting() = kotlinx.coroutines.test.runTest(testDispatcher) {
+        val offer = AiToolCall(
+            toolCallId = "call_mash",
+            toolName = "offer_add_planned_meal",
+            argsJson = """{"title":"Sausages and mash","servings":2,"ingredients":[{"displayName":"Sausages","quantity":4,"unit":"UNIT"}],"steps":[{"instruction":"Cook the sausages"}]}"""
+        )
+        assertTrue(aiToolDispatcher.executeToolCall("default_conversation", ActionAuthorizationContext("msg_1"), offer).success)
+        val sent = mutableListOf<AiProviderRequest>()
+
+        val result = kitOrchestrator(sent, FakeKitInstructionDao()).processUserMessage("default_conversation", "I don't want cabbage") as AiOrchestrationResult.Final
+
+        assertEquals(1, sent.size)
+        assertFalse(result.assistantText, result.assistantText.contains("Cancelled action"))
+        assertNotNull(pendingMutationStore.getPendingMutation("default_conversation"))
+    }
 }
