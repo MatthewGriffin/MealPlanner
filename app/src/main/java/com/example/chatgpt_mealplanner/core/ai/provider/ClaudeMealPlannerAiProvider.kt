@@ -91,7 +91,8 @@ class ClaudeMealPlannerAiProvider @Inject constructor(
     /** Tests point this at a local server. */
     internal var baseUrl: String? = null
     internal var maxRetries: Int = 2
-    internal var requestTimeout: Duration = Duration.ofSeconds(75)
+    // A roast with its parts took 54 s in a live run (2026-12-10), so leave room for bigger meals.
+    internal var requestTimeout: Duration = Duration.ofSeconds(150)
 
     /**
      * Medium, Haiku's default. High was tried live on 2026-11-09: replies took 31 s instead of 18,

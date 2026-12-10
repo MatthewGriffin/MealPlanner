@@ -97,7 +97,8 @@ object UserMessageIntentClassifier {
 
     fun isAffirmativeConfirmation(text: String): Boolean {
         val lower = text.lowercase().trim()
-        if (isNegativeConfirmation(lower)) return false
+        // "Yes but no cabbage" asks for a change, so it must not save the card as it stands.
+        if (isNegativeConfirmation(lower) || asksForAChange.containsMatchIn(lower.replace('\u2019', '\''))) return false
         return lower == "yes" || lower == "yes please" || lower == "yeah" || lower == "yep" ||
                 lower == "sure" || lower == "okay" || lower == "ok" || lower == "go ahead" ||
                 lower == "do it" || lower == "please do" || lower == "add it" || lower == "add that" ||
@@ -106,6 +107,8 @@ object UserMessageIntentClassifier {
                 lower.startsWith("yes ") || lower.startsWith("yeah ") || lower.startsWith("yep ") ||
                 lower.contains("confirm") || lower.contains("delete it")
     }
+
+    private val asksForAChange = Regex("^no |don'?t|do not|\\bbut\\b|\\bno\\b|\\bwithout\\b|\\binstead\\b")
 
     /** The whole message is a refusal: "no", "cancel that", "don't save it". */
     private val plainRefusal = Regex(
