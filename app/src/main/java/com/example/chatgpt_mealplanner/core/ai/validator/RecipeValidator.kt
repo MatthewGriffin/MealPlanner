@@ -29,13 +29,38 @@ class RecipeValidator @Inject constructor(
     suspend fun correctionsNeeded(proposal: MealProposal): List<String> {
         val preferences = cookingPreferences.current()
         val checks = com.example.chatgpt_mealplanner.core.ai.validation.RecipeOfferChecks
-        val queries = if (proposal.steps.isEmpty()) emptyList() else checks.queries(proposal, proposal.methodText(), preferences)
-        return (checks.problems(proposal, preferences) + queries).distinct()
+        fun check(recipe: MealProposal): List<String> {
+            val queries = if (recipe.steps.isEmpty()) emptyList() else checks.queries(recipe, recipe.methodText(), preferences)
+            return checks.problems(recipe, preferences) + queries
+        }
+        return (check(proposal) + proposal.parts.flatMap { part -> check(part.asProposal(proposal)).map { "${part.title}: $it" } }).distinct()
     }
 
     private fun MealProposal.methodText() = steps.joinToString("\n") { it.instruction }
 
     suspend fun validateProposal(proposal: MealProposal): ValidatedMealProposal {
+        val whole = validateRecipe(proposal)
+        if (proposal.parts.isEmpty()) return whole
+        val parts = proposal.parts.map { it.title to validateRecipe(it.asProposal(proposal)) }
+        val issues = whole.issues + parts.flatMap { (title, part) -> part.issues.map { "$title: $it" } }
+        // Making the same Yorkshire puddings again is not a repeated dinner.
+        val warnings = whole.warnings + parts.flatMap { (title, part) ->
+            part.warnings.filterNot { it.startsWith("You have cooked") }.map { "$title: $it" }
+        }
+        return whole.copy(
+            shoppingNeeded = whole.shoppingNeeded || parts.any { it.second.shoppingNeeded },
+            status = when {
+                issues.isNotEmpty() -> RecipeValidationStatus.INVALID
+                warnings.isNotEmpty() -> RecipeValidationStatus.VALID_WITH_WARNINGS
+                else -> RecipeValidationStatus.VALID
+            },
+            issues = issues,
+            warnings = warnings,
+            partIngredients = parts.map { it.second.validatedIngredients }
+        )
+    }
+
+    private suspend fun validateRecipe(proposal: MealProposal): ValidatedMealProposal {
         val issues = mutableListOf<String>()
         val warnings = mutableListOf<String>()
         val preferences = cookingPreferences.current()

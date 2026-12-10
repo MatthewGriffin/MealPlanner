@@ -168,6 +168,8 @@ fun MealPlannerScreen(
                                 )
                                 MealPlanContent(
                                     meals = uiState.mealsForSelectedDate,
+                                    linkedMeals = uiState.linkedMeals,
+                                    onOpenMeal = { navController.navigate("recipe_details/$it") },
                                     isLoading = uiState.isMealPlanLoading,
                                     onMealClicked = { mealWithIngredients ->
                                         navController.navigate("recipe_details/${mealWithIngredients.meal.id}")
@@ -214,7 +216,8 @@ fun MealPlannerScreen(
                     },
                     onAdjustWithAiRequest = { request ->
                         parentViewModel.beginAiAdjustment(request.id) { onAdjustWithAiRequest(request) }
-                    }
+                    },
+                    onOpenMeal = { navController.navigate("recipe_details/$it") }
                 )
             }
             composable("cook_now/{plannedMealId}") { backStackEntry ->
@@ -312,8 +315,13 @@ fun MealPlanContent(
     onDeleteClicked: (String) -> Unit,
     onChangeSlot: (String, com.example.chatgpt_mealplanner.core.model.MealType) -> Unit = { _, _ -> },
     isLoading: Boolean = false,
+    linkedMeals: List<MealWithIngredients> = emptyList(),
+    onOpenMeal: (String) -> Unit = {},
     belowContent: @Composable () -> Unit = {}
 ) {
+    // A part made on the meal's own day is listed inside that meal's card, not as a card of its own.
+    val dayIds = meals.map { it.meal.id }.toSet()
+    val cards = meals.filterNot { it.meal.parentMealId in dayIds }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -359,8 +367,11 @@ fun MealPlanContent(
                 }
             }
         } else {
-            items(meals, key = { it.meal.id }) { mealWithIngredients ->
+            items(cards, key = { it.meal.id }) { mealWithIngredients ->
                 MealCard(
+                    parts = linkedMeals.filter { it.meal.parentMealId == mealWithIngredients.meal.id }.map { it.meal }.sortedBy { it.date },
+                    partOf = linkedMeals.firstOrNull { it.meal.id == mealWithIngredients.meal.parentMealId }?.meal,
+                    onOpenPart = onOpenMeal,
                     mealWithIngredients = mealWithIngredients,
                     onMealClicked = { onMealClicked(mealWithIngredients) },
                     onDeleteClicked = { onDeleteClicked(mealWithIngredients.meal.id) },
@@ -381,7 +392,10 @@ fun MealCard(
     mealWithIngredients: MealWithIngredients,
     onMealClicked: () -> Unit,
     onDeleteClicked: () -> Unit,
-    onChangeSlot: (com.example.chatgpt_mealplanner.core.model.MealType) -> Unit = {}
+    onChangeSlot: (com.example.chatgpt_mealplanner.core.model.MealType) -> Unit = {},
+    parts: List<com.example.chatgpt_mealplanner.core.model.Meal> = emptyList(),
+    partOf: com.example.chatgpt_mealplanner.core.model.Meal? = null,
+    onOpenPart: (String) -> Unit = {}
 ) {
     val meal = mealWithIngredients.meal
 
@@ -427,6 +441,15 @@ fun MealCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            partOf?.let {
+                Text(
+                    text = "Make ahead for ${it.title} on ${shortDate(it.date)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            parts.forEach { part -> MealPartRow(part, onClick = { onOpenPart(part.id) }) }
 
             Spacer(modifier = Modifier.height(8.dp))
             Row(

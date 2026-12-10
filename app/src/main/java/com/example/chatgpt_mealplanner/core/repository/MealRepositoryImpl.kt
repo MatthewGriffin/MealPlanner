@@ -55,6 +55,18 @@ class MealRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun observeLinkedMeals(): Flow<List<MealWithIngredients>> = kotlinx.coroutines.flow.flow {
+        val all: Flow<List<MealWithIngredients>> = if (roleResolver.isFollowerAsync()) {
+            followerDatabase.mealDao().observeAll().map { rows -> rows.map(::decode) }
+        } else mealDao.observeAllMeals().map { list ->
+            list.map { item -> MealWithIngredients(item.meal.toDomainModel(), item.ingredients.map { it.toDomainModel() }) }
+        }
+        emitAll(all.map { meals ->
+            val parents = meals.mapNotNull { it.meal.parentMealId }.toSet()
+            meals.filter { it.meal.parentMealId != null || it.meal.id in parents }
+        })
+    }
+
     override fun observeAllMealTitles(): Flow<Map<String, String>> {
         return kotlinx.coroutines.flow.flow {
             if (roleResolver.isFollowerAsync()) {

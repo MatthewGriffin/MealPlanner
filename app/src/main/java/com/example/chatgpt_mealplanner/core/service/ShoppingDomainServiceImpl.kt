@@ -64,7 +64,12 @@ class ShoppingDomainServiceImpl @Inject constructor(
         val effectiveStartDate = startDate ?: todayStr
         val effectiveEndDate = endDate ?: "2099-12-31"
 
-        val plannedMeals = mealDao.getUpcomingPlannedMeals(effectiveStartDate, effectiveEndDate)
+        val inRange = mealDao.getUpcomingPlannedMeals(effectiveStartDate, effectiveEndDate)
+        // A part whose make-ahead day has passed without being cooked is still needed for its meal.
+        val ids = inRange.map { it.meal.id }.toSet()
+        val overdueParts = mealDao.getUpcomingPlannedMeals("2000-01-01", "2099-12-31")
+            .filter { it.meal.date < effectiveStartDate && it.meal.parentMealId in ids }
+        val plannedMeals = inRange + overdueParts
 
         val allIngredientsWithMeals = plannedMeals
             // A "Leftovers" day eats portions already cooked and in the pantry: nothing to buy for it.

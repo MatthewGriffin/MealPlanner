@@ -208,7 +208,9 @@ data class RecentMealContextDto(
     /** Planned meals only: what each one uses, so the next meal can work around it. */
     val ingredients: List<String> = emptyList(),
     /** Portions the meal is planned for (planned meals only). */
-    val servings: Int? = null
+    val servings: Int? = null,
+    /** Planned meals made of parts: each part's title, the day it is made and what it uses (not repeated in [ingredients]). */
+    val parts: List<String> = emptyList()
 )
 
 @Serializable

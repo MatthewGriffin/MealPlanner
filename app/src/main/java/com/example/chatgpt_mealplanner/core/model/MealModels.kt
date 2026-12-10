@@ -59,7 +59,9 @@ data class Meal(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val rating: MealRating? = null,
-    val ratedAt: Long? = null
+    val ratedAt: Long? = null,
+    /** Set when this is one part of a bigger meal (the Yorkshire puddings of a roast): that meal's id. */
+    val parentMealId: String? = null
 )
 
 @kotlinx.serialization.Serializable

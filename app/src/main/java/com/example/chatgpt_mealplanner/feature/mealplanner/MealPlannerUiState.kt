@@ -26,8 +26,16 @@ data class MealPlannerUiState(
     val mealToCook: MealWithIngredients? = null,
     val mealToAddOrEdit: MealWithIngredients? = null,
     val showAddDialog: Boolean = false,
-    val mealTitleMap: Map<String, String> = emptyMap()
-)
+    val mealTitleMap: Map<String, String> = emptyMap(),
+    /** Meals made of parts and the parts themselves, on any date. */
+    val linkedMeals: List<MealWithIngredients> = emptyList()
+) {
+    fun findMeal(mealId: String): MealWithIngredients? =
+        (mealsForSelectedDate + linkedMeals + recentCookedMeals).firstOrNull { it.meal.id == mealId }
+
+    fun partsOf(mealId: String): List<MealWithIngredients> =
+        linkedMeals.filter { it.meal.parentMealId == mealId }.sortedBy { it.meal.date }
+}
 
 internal fun requestsForExistingMealIds(
     requests: List<MealChangeRequestEntity>,
@@ -42,6 +50,9 @@ sealed interface MealPlannerUiEvent {
     object RequestAddMeal : MealPlannerUiEvent
     data class RequestEditMeal(val mealWithIngredients: MealWithIngredients) : MealPlannerUiEvent
     data class SaveMeal(val meal: Meal, val ingredients: List<MealIngredient>) : MealPlannerUiEvent
+    /** Opens the add dialog for a new part of [meal]. */
+    data class RequestAddPart(val meal: Meal) : MealPlannerUiEvent
+    data class MovePart(val mealId: String, val date: String) : MealPlannerUiEvent
     data class DeleteMeal(val mealId: String) : MealPlannerUiEvent
     data class ChangeMealSlot(val mealId: String, val mealType: com.example.chatgpt_mealplanner.core.model.MealType) : MealPlannerUiEvent
     data class RequestCookMeal(val mealWithIngredients: MealWithIngredients) : MealPlannerUiEvent

@@ -148,7 +148,8 @@ object RecipeOfferChecks {
 
     /** Mistakes seen in real model recipes that make a recipe harder to follow. */
     private fun cookabilityFindings(proposal: MealProposal, methodText: String): List<Finding> {
-        val listed = proposal.ingredients.joinToString(" ") { it.displayName.lowercase() }
+        // A bigger meal's finishing steps may name what is listed under one of its parts.
+        val listed = (proposal.ingredients + proposal.parts.flatMap { it.ingredients }).joinToString(" ") { it.displayName.lowercase() }
         val servings = portionsMade(proposal)
         val servingsText = servingsText(servings)
         return listOfNotNull(

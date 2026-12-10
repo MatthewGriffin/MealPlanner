@@ -121,6 +121,7 @@ class PantrySyncPhase4gMealDeductionPublicationTest {
 
         val mealDao: MealDao = mock {
             onBlocking { getMealWithIngredients("meal-1") } doAnswer { mealWithIngredients }
+            onBlocking { getAllMealsWithIngredientsSync() } doAnswer { emptyList<MealWithIngredientEntities>() }
             onBlocking { insertMeal(any()) } doAnswer { Unit }
         }
 
@@ -239,6 +240,7 @@ class PantrySyncPhase4gMealDeductionPublicationTest {
 
         val mealDao: MealDao = mock {
             onBlocking { getMealWithIngredients("meal-1") } doAnswer { mealWithIngredients }
+            onBlocking { getAllMealsWithIngredientsSync() } doAnswer { emptyList<MealWithIngredientEntities>() }
         }
 
         val transactionDao: TransactionDao = mock {
@@ -328,6 +330,7 @@ class PantrySyncPhase4gMealDeductionPublicationTest {
 
         val mealDao: MealDao = mock {
             onBlocking { getMealWithIngredients("meal-1") } doAnswer { mealWithIngredients }
+            onBlocking { getAllMealsWithIngredientsSync() } doAnswer { emptyList<MealWithIngredientEntities>() }
         }
 
         val inventoryDao: InventoryDao = mock {
@@ -428,6 +431,7 @@ class PantrySyncPhase4gMealDeductionPublicationTest {
 
         val mealDao: MealDao = mock {
             onBlocking { getMealWithIngredients("meal-1") } doAnswer { mealWithIngredients }
+            onBlocking { getAllMealsWithIngredientsSync() } doAnswer { emptyList<MealWithIngredientEntities>() }
         }
 
         val inventoryDao: InventoryDao = mock {
@@ -501,6 +505,7 @@ class PantrySyncPhase4gMealDeductionPublicationTest {
 
         val mealDao: MealDao = mock {
             onBlocking { getMealWithIngredients("meal-1") } doAnswer { mealWithIngredients }
+            onBlocking { getAllMealsWithIngredientsSync() } doAnswer { emptyList<MealWithIngredientEntities>() }
         }
 
         val inventoryDao: InventoryDao = mock {
@@ -571,6 +576,7 @@ class PantrySyncPhase4gMealDeductionPublicationTest {
 
         val mealDao: MealDao = mock {
             onBlocking { getMealWithIngredients("meal-multi") } doAnswer { mealWithIngredients }
+            onBlocking { getAllMealsWithIngredientsSync() } doAnswer { emptyList<MealWithIngredientEntities>() }
         }
 
         val inventoryDao: InventoryDao = mock {

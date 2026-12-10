@@ -19,7 +19,8 @@ data class MealSyncDto(
     val notes: String? = null,
     val cookedAt: Long? = null,
     val createdAt: Long = 0L,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val parentMealId: String? = null
 )
 
 @Serializable

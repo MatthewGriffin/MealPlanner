@@ -33,6 +33,9 @@ interface MealDomainService {
      */
     suspend fun availableStock(ingredient: MealIngredient): Double?
 
+    /** The parts of a bigger meal, cooked or not. */
+    suspend fun partsOf(mealId: String): List<Meal>
+
     /** The uncooked "Leftovers: X" days planned for the batch that [sourceMealId] makes. */
     suspend fun leftoverDaysFor(sourceMealId: String): List<Meal>
 

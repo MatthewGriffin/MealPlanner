@@ -15,14 +15,14 @@ class Migration16To17Test {
     }
 
     @Test
-    fun allMigrationsRegisteredInProduction_covers1To31Path() {
-        assertEquals(31, ALL_MIGRATIONS.size)
+    fun allMigrationsRegisteredInProduction_covers1To33Path() {
+        assertEquals(32, ALL_MIGRATIONS.size)
         assertEquals(1, ALL_MIGRATIONS.first().startVersion)
         assertEquals(2, ALL_MIGRATIONS.first().endVersion)
-        assertEquals(31, ALL_MIGRATIONS.last().startVersion)
-        assertEquals(32, ALL_MIGRATIONS.last().endVersion)
+        assertEquals(32, ALL_MIGRATIONS.last().startVersion)
+        assertEquals(33, ALL_MIGRATIONS.last().endVersion)
 
-        // Verify continuous upgrade path from version 1 to 32
+        // Verify continuous upgrade path from version 1 to 33
         for (i in 0 until ALL_MIGRATIONS.size - 1) {
             val current = ALL_MIGRATIONS[i]
             val next = ALL_MIGRATIONS[i + 1]
