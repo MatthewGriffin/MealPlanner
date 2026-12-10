@@ -1,3 +1,4 @@
-- Ask for a cocktail or any drink and you now get a card you can save to your recipes.
-- Recipes has a new Drinks category.
-- Cocktails are measured in oz, other drinks in ml.
+- Big meals can have parts, such as the potatoes and puddings of a roast, each with its own recipe and made ahead if you like.
+- Fixed: moving, skipping or cancelling a meal deleted its ingredients. Check meals you moved before.
+- "I don't want cabbage" now changes a recipe instead of cancelling it.
+- Fewer cut-off replies on bigger requests.
