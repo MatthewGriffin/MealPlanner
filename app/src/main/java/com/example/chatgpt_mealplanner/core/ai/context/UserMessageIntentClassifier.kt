@@ -21,7 +21,7 @@ object UserMessageIntentClassifier {
     ): UserMessageIntentClass {
         val lower = userMessageText.lowercase().trim()
 
-        if (isNegativeConfirmation(lower)) {
+        if (isNegativeConfirmation(lower, pendingMutation)) {
             return UserMessageIntentClass.CANCEL_PENDING
         }
 
@@ -107,11 +107,21 @@ object UserMessageIntentClassifier {
                 lower.contains("confirm") || lower.contains("delete it")
     }
 
-    fun isNegativeConfirmation(text: String): Boolean {
-        val lower = text.lowercase().trim()
-        return lower == "no" || lower == "no thanks" || lower.startsWith("no ") ||
-                lower == "don't" || lower == "dont" || lower.contains("don't") || lower.contains("dont") ||
-                lower == "do not" || lower.contains("do not") || lower == "cancel" ||
-                lower == "never mind" || lower == "stop"
+    /** The whole message is a refusal: "no", "cancel that", "don't save it". */
+    private val plainRefusal = Regex(
+        "(?:no )?(?:no|nope|no thanks|no thank you|not now|cancel|stop|never ?mind|" +
+            "(?:do not|don'?t)(?: (?:save|add|do|bother with))?)" +
+            "(?: (?:it|that|this|the meal|the recipe))?(?: thanks| thank you| please)?"
+    )
+
+    /**
+     * A recipe card is only turned down by a plain refusal: "I don't want cabbage" or "no onions please" asks
+     * for a different recipe. Anything else waiting (a delete, marking cooked) is dropped at any hint of no.
+     */
+    fun isNegativeConfirmation(text: String, pending: PendingAiMutation? = null): Boolean {
+        val lower = text.lowercase().replace('\u2019', '\'').replace(Regex("[.,!]+"), " ").replace(Regex("\\s+"), " ").trim()
+        if (plainRefusal.matches(lower)) return true
+        if (pending == null || pending is PendingAiMutation.AddPlannedMeal) return false
+        return lower.startsWith("no ") || lower.contains("don't") || lower.contains("dont") || lower.contains("do not")
     }
 }

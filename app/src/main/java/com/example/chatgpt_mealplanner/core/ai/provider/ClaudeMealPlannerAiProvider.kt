@@ -301,9 +301,19 @@ class ClaudeMealPlannerAiProvider @Inject constructor(
     ): AiProviderResponse {
         var conversation = start
         repeat(MAX_PAUSED_TURNS) {
-            val message = when (val result = call(key, params(conversation, allowToolCalls))) {
+            var message = when (val result = call(key, params(conversation, allowToolCalls, effort))) {
                 is CallResult.Failed -> return result.error
                 is CallResult.Succeeded -> result.message
+            }
+            // Thinking and the reply share MAX_TOKENS, so a hard request can use it all up. Asking again the
+            // same way tends to end the same way; with less thinking there is room for the answer.
+            if (message.stopReason().orElse(null) == StopReason.MAX_TOKENS && effort != OutputConfig.Effort.LOW) {
+                recordUsage(message)
+                safeLog("[CLAUDE] cut off at output=${message.usage().outputTokens()}, asking again with low effort")
+                message = when (val result = call(key, params(conversation, allowToolCalls, OutputConfig.Effort.LOW))) {
+                    is CallResult.Failed -> return result.error
+                    is CallResult.Succeeded -> result.message
+                }
             }
             if (message.stopReason().orElse(null) != StopReason.PAUSE_TURN) return readReply(message, conversationId, conversation)
             // A long web search can pause the turn. Sending it back unchanged lets Claude carry on.
@@ -313,7 +323,7 @@ class ClaudeMealPlannerAiProvider @Inject constructor(
         return AiProviderResponse.Error("REQUEST_TIMEOUT", "Claude took too long searching the web. Please try again.")
     }
 
-    private fun params(conversation: Conversation, allowToolCalls: Boolean): MessageCreateParams =
+    private fun params(conversation: Conversation, allowToolCalls: Boolean, effort: OutputConfig.Effort): MessageCreateParams =
         MessageCreateParams.builder()
             .model(model)
             .maxTokens(MAX_TOKENS)
