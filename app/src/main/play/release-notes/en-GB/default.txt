@@ -1,4 +1,3 @@
-- Big meals can have parts, such as the potatoes and puddings of a roast, each with its own recipe and made ahead if you like.
-- Fixed: moving, skipping or cancelling a meal deleted its ingredients. Check meals you moved before.
-- "I don't want cabbage" now changes a recipe instead of cancelling it.
-- Fewer cut-off replies on bigger requests.
+- Save a recipe from a video: Pantry Pal reads the ingredients and steps written on screen.
+- In TikTok tap Share > Save video, then share that video to Pantry Pal, or use Saved recipes > Add from video.
+- Spoken words aren't picked up.
