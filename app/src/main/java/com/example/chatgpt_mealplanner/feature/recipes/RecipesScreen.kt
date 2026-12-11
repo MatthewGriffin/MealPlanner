@@ -1,6 +1,10 @@
 package com.example.chatgpt_mealplanner.feature.recipes
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +46,7 @@ import com.example.chatgpt_mealplanner.core.database.entity.SavedRecipeEntity
 fun RecipesScreen(
     onAddFromLink: (url: String) -> Unit,
     onAddFromPhoto: () -> Unit,
+    onAddFromVideo: (android.net.Uri) -> Unit,
     onRescanPhoto: (title: String) -> Unit,
     onRescanLink: (title: String, url: String) -> Unit,
     onPlanThis: (title: String) -> Unit,
@@ -55,15 +60,20 @@ fun RecipesScreen(
     var filterOpen by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<SavedRecipeEntity?>(null) }
     var deleting by remember { mutableStateOf<SavedRecipeEntity?>(null) }
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(onAddFromVideo) }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Give the assistant a recipe link or a photo of a recipe page and it keeps the recipe, so it can use it when it plans meals.",
             style = MaterialTheme.typography.bodyMedium
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { showLinkDialog = true }, modifier = Modifier.testTag("recipe-add-link")) { Text("Add from link") }
             OutlinedButton(onClick = onAddFromPhoto, modifier = Modifier.testTag("recipe-add-photo")) { Text("Add from photo") }
+            OutlinedButton(
+                onClick = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                modifier = Modifier.testTag("recipe-add-video")
+            ) { Text("Add from video") }
         }
         if (recipes.any { it.category == "DRINK" }) {
             Box {
@@ -144,7 +154,7 @@ fun RecipesScreen(
                     Text(listOfNotNull(recipe.servings?.let { "Serves $it" }, sourceLabel(recipe)).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
                     Text(recipe.recipeText, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (recipe.source != "ASSISTANT") OutlinedButton(onClick = {
+                        if (recipe.source != "ASSISTANT" && !recipe.isFromVideo()) OutlinedButton(onClick = {
                             viewing = null
                             val link = recipe.sourceNote?.takeIf { recipe.source == "URL" && it.startsWith("http", ignoreCase = true) }
                             if (link != null) onRescanLink(recipe.title, link) else onRescanPhoto(recipe.title)
@@ -181,5 +191,8 @@ private fun sourceLabel(recipe: SavedRecipeEntity): String = when (recipe.source
     "URL" -> recipe.sourceNote?.let { "From $it" } ?: "From a web page"
     "PHOTO" -> recipe.sourceNote?.let { "From a photo: $it" } ?: "From a photo"
     "ASSISTANT" -> "From the assistant"
-    else -> "Typed in"
+    else -> recipe.sourceNote?.takeIf { recipe.isFromVideo() } ?: "Typed in"
 }
+
+/** The video itself isn't kept, so there is nothing to scan again. */
+private fun SavedRecipeEntity.isFromVideo() = sourceNote?.startsWith("From a video") == true
