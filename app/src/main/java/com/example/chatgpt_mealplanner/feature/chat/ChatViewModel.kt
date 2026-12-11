@@ -364,7 +364,7 @@ class ChatViewModel @Inject constructor(
                 packetScanRecipeFlow.value = false
                 showPacketScanFlow.value = true
             }
-            is ChatUiEvent.SendVideoText -> sendVideoText(event.videoText)
+            is ChatUiEvent.SendVideoText -> sendVideoText(event.videoText, event.framesJpegBase64)
             is ChatUiEvent.OpenRecipeScan -> {
                 packetScanKitFlow.value = event.title
                 packetScanRecipeFlow.value = true
@@ -508,13 +508,15 @@ class ChatViewModel @Inject constructor(
         startSend(text, shown, packet)
     }
 
-    private fun sendVideoText(videoText: String) {
+    private fun sendVideoText(videoText: String, frames: List<String>) {
         if (requestStateHolderFlow.value.requestState == ChatRequestState.IN_FLIGHT) return
         val text = "Here is a recipe from a video. Please save it to my recipes."
         startSend(
             text,
-            "$text\n(writing from the video sent for Claude to read)",
-            com.example.chatgpt_mealplanner.core.ai.packet.PacketPhoto(emptyList(), videoText)
+            // The writing stays in the chat so a bad reading can be checked afterwards.
+            "$text\n(writing from the video sent for Claude to read" +
+                (if (frames.isEmpty()) "" else ", with ${frames.size} frames from it") + ")\n\n$videoText",
+            com.example.chatgpt_mealplanner.core.ai.packet.PacketPhoto(frames, videoText)
         )
     }
 

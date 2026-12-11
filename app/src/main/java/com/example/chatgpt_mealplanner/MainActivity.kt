@@ -81,7 +81,7 @@ import com.example.chatgpt_mealplanner.feature.household.PairDeviceViewModel
 sealed interface ChatLaunch {
     data class Send(val text: String) : ChatLaunch
     data class ScanRecipe(val title: String?) : ChatLaunch
-    data class VideoText(val text: String) : ChatLaunch
+    data class VideoText(val text: String, val frames: List<String>) : ChatLaunch
 }
 
 enum class Screen(val label: String) {
@@ -258,9 +258,9 @@ class MainActivity : ComponentActivity() {
                 recipeVideoState.value?.let { video ->
                     com.example.chatgpt_mealplanner.feature.chat.ui.VideoReadDialog(
                         video = video,
-                        onRead = { text ->
+                        onRead = { read ->
                             recipeVideoState.value = null
-                            chatLaunch = ChatLaunch.VideoText(text)
+                            chatLaunch = ChatLaunch.VideoText(read.text, read.framesJpegBase64)
                             currentScreen = Screen.CHAT
                         },
                         onDismiss = { recipeVideoState.value = null }
@@ -432,7 +432,7 @@ class MainActivity : ComponentActivity() {
                                     when (launch) {
                                         is ChatLaunch.Send -> chatViewModel.onEvent(ChatUiEvent.SendText(launch.text))
                                         is ChatLaunch.ScanRecipe -> chatViewModel.onEvent(ChatUiEvent.OpenRecipeScan(launch.title))
-                                        is ChatLaunch.VideoText -> chatViewModel.onEvent(ChatUiEvent.SendVideoText(launch.text))
+                                        is ChatLaunch.VideoText -> chatViewModel.onEvent(ChatUiEvent.SendVideoText(launch.text, launch.frames))
                                     }
                                     chatLaunch = null
                                 }
