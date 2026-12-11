@@ -154,7 +154,7 @@ fun RecipesScreen(
                     Text(listOfNotNull(recipe.servings?.let { "Serves $it" }, sourceLabel(recipe)).joinToString(" · "), style = MaterialTheme.typography.labelMedium)
                     Text(recipe.recipeText, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (recipe.source != "ASSISTANT") OutlinedButton(onClick = {
+                        if (recipe.source != "ASSISTANT" && !recipe.isFromVideo()) OutlinedButton(onClick = {
                             viewing = null
                             val link = recipe.sourceNote?.takeIf { recipe.source == "URL" && it.startsWith("http", ignoreCase = true) }
                             if (link != null) onRescanLink(recipe.title, link) else onRescanPhoto(recipe.title)
@@ -191,5 +191,8 @@ private fun sourceLabel(recipe: SavedRecipeEntity): String = when (recipe.source
     "URL" -> recipe.sourceNote?.let { "From $it" } ?: "From a web page"
     "PHOTO" -> recipe.sourceNote?.let { "From a photo: $it" } ?: "From a photo"
     "ASSISTANT" -> "From the assistant"
-    else -> "Typed in"
+    else -> recipe.sourceNote?.takeIf { recipe.isFromVideo() } ?: "Typed in"
 }
+
+/** The video itself isn't kept, so there is nothing to scan again. */
+private fun SavedRecipeEntity.isFromVideo() = sourceNote?.startsWith("From a video") == true
