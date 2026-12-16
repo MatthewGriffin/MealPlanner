@@ -30,7 +30,7 @@ object VideoTextReader {
     private const val FRAME_EDGE_PX = 1280
 
     /** The captions in order (blank when the video has no writing) and frames from across it. Throws if it can't be opened. */
-    suspend fun read(context: Context, video: Uri, onProgress: (Float) -> Unit): VideoRead = withContext(Dispatchers.Default) {
+    suspend fun read(context: Context, video: Uri, onProgress: (Float) -> Unit, onListening: () -> Unit = {}): VideoRead = withContext(Dispatchers.Default) {
         val retriever = MediaMetadataRetriever()
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
@@ -62,7 +62,14 @@ object VideoTextReader {
                     Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                 }
             }
-            VideoRead(OnScreenText.merge(frames), pictures)
+            onListening()
+            val heard = VideoSpeechReader.read(context, video)
+            VideoRead(
+                OnScreenText.merge(frames), pictures,
+                speech = (heard as? VideoSpeechReader.Result.Heard)?.words.orEmpty(),
+                speechPackNeeded = (heard as? VideoSpeechReader.Result.NeedsSpeechPack)?.language,
+                speechUnreadable = heard is VideoSpeechReader.Result.Unavailable
+            )
         } finally {
             recognizer.close()
             retriever.release()

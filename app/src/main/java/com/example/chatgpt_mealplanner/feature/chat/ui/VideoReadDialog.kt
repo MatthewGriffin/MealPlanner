@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.chatgpt_mealplanner.core.video.VideoRead
+import com.example.chatgpt_mealplanner.core.video.VideoSpeechReader
 import com.example.chatgpt_mealplanner.core.video.VideoTextReader
 import kotlinx.coroutines.CancellationException
 
@@ -36,10 +37,12 @@ fun VideoReadDialog(video: Uri, onRead: (VideoRead) -> Unit, onDismiss: () -> Un
     var problem by remember(video) { mutableStateOf<String?>(null) }
     var read by remember(video) { mutableStateOf<VideoRead?>(null) }
 
+    var listening by remember(video) { mutableStateOf(false) }
+
     LaunchedEffect(video) {
         try {
-            val result = VideoTextReader.read(context.applicationContext, video) { progress = it }
-            if (result.text.isBlank() && result.framesJpegBase64.isEmpty()) problem = "Nothing could be read or seen in that video, so there is nothing to make a recipe from."
+            val result = VideoTextReader.read(context.applicationContext, video, { progress = it }, { listening = true })
+            if (result.words.isBlank() && result.framesJpegBase64.isEmpty()) problem = "Nothing could be read or seen in that video, so there is nothing to make a recipe from."
             else read = result
         } catch (e: CancellationException) {
             throw e
@@ -55,18 +58,35 @@ fun VideoReadDialog(video: Uri, onRead: (VideoRead) -> Unit, onDismiss: () -> Un
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (result == null) {
-                    Text(problem ?: "Going through it for any writing on screen and pictures of the cooking. Keep Pantry Pal open.")
-                    if (problem == null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    Text(problem ?: (if (listening) "Listening for what is said." else "Going through it for writing on screen and pictures of the cooking.")+" Keep Pantry Pal open.")
+                    if (problem == null) {
+                        if (listening) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    }
                 } else {
                     val pictures = result.framesJpegBase64.size
                     Text(
-                        if (result.text.isBlank()) "No writing was found, so $pictures pictures from the video will be sent to Claude to work out the recipe from."
-                        else "$pictures pictures from the video will be sent to Claude with the writing below, so it can see what is cooked.",
+                        if (result.words.isBlank()) "No ${if (result.speechUnreadable || result.speechPackNeeded != null) "writing was found" else "writing or speech was made out"}, so $pictures pictures from the video will be sent to Claude to work out the recipe from."
+                        else "$pictures pictures from the video will be sent to Claude with the words below, so it can see what is cooked.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    if (result.text.isNotBlank()) {
+                    if (result.speechUnreadable) {
+                        Text("What is said can't be read on this phone.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    result.speechPackNeeded?.let { language ->
+                        var asked by remember(language) { mutableStateOf(false) }
                         Text(
-                            result.text,
+                            if (asked) "Your phone has been asked to download the speech pack. Once it has, add the video again to include what is said."
+                            else "What is said wasn't read: your phone needs its speech pack for this language first.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (!asked) TextButton(onClick = { VideoSpeechReader.downloadSpeechPack(context, language); asked = true }) {
+                            Text("Download speech pack")
+                        }
+                    }
+                    if (result.words.isNotBlank()) {
+                        Text(
+                            result.words,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())
                         )

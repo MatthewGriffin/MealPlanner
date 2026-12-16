@@ -515,7 +515,7 @@ class ChatViewModel @Inject constructor(
             text,
             // The writing stays in the chat so a bad reading can be checked afterwards.
             if (videoText.isBlank()) "$text\n(${frames.size} pictures from the video sent for Claude to look at)"
-            else "$text\n(writing from the video and ${frames.size} pictures from it sent for Claude to read)\n\n$videoText",
+            else "$text\n(words from the video and ${frames.size} pictures from it sent for Claude to read)\n\n$videoText",
             com.example.chatgpt_mealplanner.core.ai.packet.PacketPhoto(frames, videoText)
         )
     }

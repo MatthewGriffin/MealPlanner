@@ -260,7 +260,7 @@ class MainActivity : ComponentActivity() {
                         video = video,
                         onRead = { read ->
                             recipeVideoState.value = null
-                            chatLaunch = ChatLaunch.VideoText(read.text, read.framesJpegBase64)
+                            chatLaunch = ChatLaunch.VideoText(read.words, read.framesJpegBase64)
                             currentScreen = Screen.CHAT
                         },
                         onDismiss = { recipeVideoState.value = null }
