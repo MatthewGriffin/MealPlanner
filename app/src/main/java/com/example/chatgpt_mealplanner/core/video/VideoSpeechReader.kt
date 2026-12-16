@@ -23,6 +23,7 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -45,13 +46,19 @@ object VideoSpeechReader {
         data object Unavailable : Result
     }
 
-    private const val LONGEST_WAIT_MS = 3 * 60 * 1000L
+    /** On top of the video's own length, for the recogniser to start and finish. */
+    private const val SPARE_WAIT_MS = 30_000L
+
+    /** Held until the phone has had the speech pack request; a destroyed recogniser can drop it. */
+    private var downloader: SpeechRecognizer? = null
 
     suspend fun read(context: Context, video: Uri): Result {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return Result.Unavailable
-        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return Result.Unavailable
         return try {
-            transcribe(context, video)
+            // A video with no sound has nothing to say, whatever the phone can do.
+            val length = soundLengthMs(context, video) ?: return Result.Heard("")
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return Result.Unavailable
+            if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return Result.Unavailable
+            transcribe(context, video, length)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -62,10 +69,25 @@ object VideoSpeechReader {
     /** Asks the phone to fetch the speech pack named by [Result.NeedsSpeechPack]. The phone shows its own progress. */
     fun downloadSpeechPack(context: Context, language: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        recognizer.triggerModelDownload(request(language))
-        recognizer.destroy()
+        downloader?.destroy()
+        downloader = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also { it.triggerModelDownload(request(language)) }
     }
+
+    /** The sound track's length, or null when the video has none. */
+    private suspend fun soundLengthMs(context: Context, video: Uri): Long? = withContext(Dispatchers.IO) {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(context, video, null)
+            val format = extractor.soundTrack()?.let { extractor.getTrackFormat(it) } ?: return@withContext null
+            val micros = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else Long.MAX_VALUE
+            (micros / 1000).coerceAtMost(VideoTextReader.MOST_MS)
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun MediaExtractor.soundTrack(): Int? =
+        (0 until trackCount).firstOrNull { getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
 
     /** The installed language to listen for: the phone's own, else another kind of the same one. */
     internal fun pick(wanted: String, installed: List<String>): String? =
@@ -77,17 +99,10 @@ object VideoSpeechReader {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private suspend fun transcribe(context: Context, video: Uri): Result = withContext(Dispatchers.Main) {
-        val extractor = MediaExtractor()
+    private suspend fun transcribe(context: Context, video: Uri, lengthMs: Long): Result = withContext(Dispatchers.Main) {
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        var listening: ParcelFileDescriptor? = null
         try {
-            val track = withContext(Dispatchers.IO) {
-                extractor.setDataSource(context, video, null)
-                (0 until extractor.trackCount).firstOrNull {
-                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-                }
-            } ?: return@withContext Result.Heard("")
-
             val wanted = Locale.getDefault().toLanguageTag()
             val support = support(context, recognizer, request(wanted)) ?: return@withContext Result.Unavailable
             val language = pick(wanted, support.installedOnDeviceLanguages)
@@ -95,6 +110,7 @@ object VideoSpeechReader {
                     ?.let { Result.NeedsSpeechPack(it) } ?: Result.Unavailable
 
             val (listen, speak) = ParcelFileDescriptor.createPipe()
+            listening = listen
             val words = mutableListOf<String>()
             val finished = CompletableDeferred<Boolean>()
             recognizer.setRecognitionListener(object : RecognitionListener {
@@ -127,21 +143,20 @@ object VideoSpeechReader {
             )
             val feeding = launch(Dispatchers.IO) {
                 try {
-                    ParcelFileDescriptor.AutoCloseOutputStream(speak).use { decode(extractor, track, it) }
+                    ParcelFileDescriptor.AutoCloseOutputStream(speak).use { decode(context, video, it) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     // The recogniser stopped listening, or the sound couldn't be decoded; keep what was heard.
                 }
             }
-            val ok = withTimeoutOrNull(LONGEST_WAIT_MS) { finished.await() }
-            // Closing our end unblocks the writer if the recogniser gave up part way.
-            listen.close()
+            val ok = withTimeoutOrNull(lengthMs + SPARE_WAIT_MS) { finished.await() }
             feeding.cancel()
             if (words.isEmpty() && ok != true) Result.Unavailable else Result.Heard(words.joinToString(" "))
         } finally {
+            // Closing our end unblocks the writer if the recogniser gave up part way or the user cancelled.
+            listening?.close()
             recognizer.destroy()
-            extractor.release()
         }
     }
 
@@ -160,11 +175,15 @@ object VideoSpeechReader {
             }
         }
 
-    private fun kotlinx.coroutines.CoroutineScope.decode(extractor: MediaExtractor, track: Int, out: OutputStream) {
-        val format = extractor.getTrackFormat(track)
-        extractor.selectTrack(track)
-        val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+    private fun CoroutineScope.decode(context: Context, video: Uri, out: OutputStream) {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
         try {
+            extractor.setDataSource(context, video, null)
+            val track = extractor.soundTrack() ?: return
+            val format = extractor.getTrackFormat(track)
+            extractor.selectTrack(track)
+            codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
             codec.configure(format, null, null, 0)
             codec.start()
             val info = MediaCodec.BufferInfo()
@@ -204,7 +223,8 @@ object VideoSpeechReader {
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
         } finally {
-            codec.release()
+            codec?.release()
+            extractor.release()
         }
     }
 }

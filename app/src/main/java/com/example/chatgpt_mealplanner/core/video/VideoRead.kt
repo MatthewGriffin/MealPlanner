@@ -6,7 +6,9 @@ data class VideoRead(
     val framesJpegBase64: List<String> = emptyList(),
     val speech: String = "",
     /** The language whose speech pack would let the sound be read, or null when none is needed. */
-    val speechPackNeeded: String? = null
+    val speechPackNeeded: String? = null,
+    /** The video has sound, but this phone couldn't write down what is said. */
+    val speechUnreadable: Boolean = false
 ) {
     /** The writing and the words said, labelled, as sent to Claude and shown in the chat. */
     val words: String
