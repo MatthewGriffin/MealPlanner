@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.chatgpt_mealplanner.core.video.VideoRead
+import com.example.chatgpt_mealplanner.core.video.VideoSpeechReader
 import com.example.chatgpt_mealplanner.core.video.VideoTextReader
 import kotlinx.coroutines.CancellationException
 
@@ -39,7 +40,7 @@ fun VideoReadDialog(video: Uri, onRead: (VideoRead) -> Unit, onDismiss: () -> Un
     LaunchedEffect(video) {
         try {
             val result = VideoTextReader.read(context.applicationContext, video) { progress = it }
-            if (result.text.isBlank() && result.framesJpegBase64.isEmpty()) problem = "Nothing could be read or seen in that video, so there is nothing to make a recipe from."
+            if (result.words.isBlank() && result.framesJpegBase64.isEmpty()) problem = "Nothing could be read or seen in that video, so there is nothing to make a recipe from."
             else read = result
         } catch (e: CancellationException) {
             throw e
@@ -55,18 +56,29 @@ fun VideoReadDialog(video: Uri, onRead: (VideoRead) -> Unit, onDismiss: () -> Un
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (result == null) {
-                    Text(problem ?: "Going through it for any writing on screen and pictures of the cooking. Keep Pantry Pal open.")
+                    Text(problem ?: "Going through it for writing on screen, what is said and pictures of the cooking. Keep Pantry Pal open.")
                     if (problem == null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 } else {
                     val pictures = result.framesJpegBase64.size
                     Text(
-                        if (result.text.isBlank()) "No writing was found, so $pictures pictures from the video will be sent to Claude to work out the recipe from."
-                        else "$pictures pictures from the video will be sent to Claude with the writing below, so it can see what is cooked.",
+                        if (result.words.isBlank()) "No writing or speech was made out, so $pictures pictures from the video will be sent to Claude to work out the recipe from."
+                        else "$pictures pictures from the video will be sent to Claude with the words below, so it can see what is cooked.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    if (result.text.isNotBlank()) {
+                    result.speechPackNeeded?.let { language ->
+                        var asked by remember(language) { mutableStateOf(false) }
                         Text(
-                            result.text,
+                            if (asked) "Your phone has been asked to download the speech pack. Once it has, add the video again to include what is said."
+                            else "What is said wasn't read: your phone needs its speech pack for this language first.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (!asked) TextButton(onClick = { VideoSpeechReader.downloadSpeechPack(context, language); asked = true }) {
+                            Text("Download speech pack")
+                        }
+                    }
+                    if (result.words.isNotBlank()) {
+                        Text(
+                            result.words,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())
                         )

@@ -62,7 +62,12 @@ object VideoTextReader {
                     Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                 }
             }
-            VideoRead(OnScreenText.merge(frames), pictures)
+            val heard = VideoSpeechReader.read(context, video)
+            VideoRead(
+                OnScreenText.merge(frames), pictures,
+                speech = (heard as? VideoSpeechReader.Result.Heard)?.words.orEmpty(),
+                speechPackNeeded = (heard as? VideoSpeechReader.Result.NeedsSpeechPack)?.language
+            )
         } finally {
             recognizer.close()
             retriever.release()
