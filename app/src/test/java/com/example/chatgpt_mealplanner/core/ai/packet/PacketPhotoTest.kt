@@ -30,7 +30,7 @@ class PacketPhotoTest {
         val turn = PacketPhoto(listOf("A", "B"), videoText = "0:01 2 cups flour").asUserTurn("a recipe")
 
         assertEquals(listOf("A", "B"), turn.imagesJpegBase64)
-        assertTrue(turn.content.contains("2 frames from the video are attached"))
+        assertTrue(turn.content.contains("2 frames from across the video are attached"))
         assertTrue(turn.content.contains("<video_text>\n0:01 2 cups flour\n</video_text>"))
     }
 
@@ -39,6 +39,6 @@ class PacketPhotoTest {
         val turn = PacketPhoto(emptyList(), videoText = "0:01 2 cups flour").asUserTurn("a recipe")
 
         assertTrue(turn.imagesJpegBase64.isEmpty())
-        assertTrue(!turn.content.contains("frames from the video"))
+        assertTrue(!turn.content.contains("frames from across the video"))
     }
 }

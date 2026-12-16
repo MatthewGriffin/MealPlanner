@@ -1,9 +1,7 @@
 package com.example.chatgpt_mealplanner.core.video
 
-/** What was read from a video: the writing, and a few frames (JPEG, base64) when the writing looked unclear. */
+/** What was taken from a video: the writing (may be blank), and frames from across it (JPEG, base64). */
 data class VideoRead(
     val text: String,
-    val framesJpegBase64: List<String> = emptyList(),
-    /** Why frames are included, or null when they aren't. */
-    val unclearReason: String? = null
+    val framesJpegBase64: List<String> = emptyList()
 )
