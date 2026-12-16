@@ -2,6 +2,9 @@ package com.example.chatgpt_mealplanner.core.video
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
@@ -26,7 +29,7 @@ object VideoTextReader {
 
     private const val FRAME_EDGE_PX = 1280
 
-    /** The captions in order (blank when the video has no writing), with frames when they look unclear. Throws if it can't be opened. */
+    /** The captions in order (blank when the video has no writing) and frames from across it. Throws if it can't be opened. */
     suspend fun read(context: Context, video: Uri, onProgress: (Float) -> Unit): VideoRead = withContext(Dispatchers.Default) {
         val retriever = MediaMetadataRetriever()
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -35,39 +38,43 @@ object VideoTextReader {
             val length = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 ?.coerceAtMost(MOST_MS) ?: error("Not a video")
             val frames = mutableListOf<Pair<Long, List<String>>>()
-            var confidenceTotal = 0f
-            var confidenceCount = 0
             var at = 0L
             while (at < length) {
                 currentCoroutineContext().ensureActive()
                 retriever.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 1080, 1920)?.let { bitmap ->
                     val read = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
                     frames += at to read.textBlocks.flatMap { block -> block.lines.map { it.text } }
-                    read.textBlocks.forEach { block -> block.lines.forEach { confidenceTotal += it.confidence; confidenceCount++ } }
                     bitmap.recycle()
                 }
                 at += STEP_MS
                 onProgress((at.toFloat() / length).coerceAtMost(1f))
             }
-            val text = OnScreenText.merge(frames)
-            val reason = if (text.isBlank()) null
-            else VideoTextQuality.unclearReason(text, if (confidenceCount > 0) confidenceTotal / confidenceCount else null)
-            if (reason == null) return@withContext VideoRead(text)
-            val moments = VideoTextQuality.momentsToShow(frames.map { (at, lines) -> at to lines.sumOf { it.length } })
-                .ifEmpty { listOf(0L, length / 2) }
-            val pictures = moments.mapNotNull { at ->
+            val moments = VideoMoments.toShow(frames.map { (at, lines) -> at to lines.sumOf { it.length } }, length)
+            val pictures = moments.mapIndexedNotNull { index, at ->
                 currentCoroutineContext().ensureActive()
                 retriever.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST, FRAME_EDGE_PX, FRAME_EDGE_PX)?.let { bitmap ->
+                    val stamped = bitmap.copy(Bitmap.Config.ARGB_8888, true)
+                    stamp(stamped, "${index + 1}/${moments.size}  ${at / 60000}:${"%02d".format(at / 1000 % 60)}")
                     val out = ByteArrayOutputStream()
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                    stamped.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                    stamped.recycle()
                     bitmap.recycle()
                     Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                 }
             }
-            VideoRead(text, pictures, reason)
+            VideoRead(OnScreenText.merge(frames), pictures)
         } finally {
             recognizer.close()
             retriever.release()
         }
+    }
+
+    /** The frame's place in the video, written in its corner so the steps are read in order. */
+    private fun stamp(frame: Bitmap, label: String) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = frame.width / 22f; color = Color.WHITE }
+        val pad = paint.textSize / 3
+        val canvas = Canvas(frame)
+        canvas.drawRect(0f, 0f, paint.measureText(label) + pad * 2, paint.textSize + pad * 2, Paint().apply { color = Color.BLACK })
+        canvas.drawText(label, pad, paint.textSize + pad / 2, paint)
     }
 }

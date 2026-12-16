@@ -39,7 +39,7 @@ fun VideoReadDialog(video: Uri, onRead: (VideoRead) -> Unit, onDismiss: () -> Un
     LaunchedEffect(video) {
         try {
             val result = VideoTextReader.read(context.applicationContext, video) { progress = it }
-            if (result.text.isBlank()) problem = "No writing was found in that video, so there is nothing to make a recipe from."
+            if (result.text.isBlank() && result.framesJpegBase64.isEmpty()) problem = "Nothing could be read or seen in that video, so there is nothing to make a recipe from."
             else read = result
         } catch (e: CancellationException) {
             throw e
@@ -55,20 +55,22 @@ fun VideoReadDialog(video: Uri, onRead: (VideoRead) -> Unit, onDismiss: () -> Un
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (result == null) {
-                    Text(problem ?: "Going through it for the ingredients and steps written on screen. Keep Pantry Pal open.")
+                    Text(problem ?: "Going through it for any writing on screen and pictures of the cooking. Keep Pantry Pal open.")
                     if (problem == null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 } else {
-                    if (result.framesJpegBase64.isNotEmpty()) {
+                    val pictures = result.framesJpegBase64.size
+                    Text(
+                        if (result.text.isBlank()) "No writing was found, so $pictures pictures from the video will be sent to Claude to work out the recipe from."
+                        else "$pictures pictures from the video will be sent to Claude with the writing below, so it can see what is cooked.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (result.text.isNotBlank()) {
                         Text(
-                            "The writing looked unclear (${result.unclearReason}), so ${result.framesJpegBase64.size} pictures from the video will be sent to Claude as well.",
-                            style = MaterialTheme.typography.bodySmall
+                            result.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())
                         )
                     }
-                    Text(
-                        result.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())
-                    )
                 }
             }
         },

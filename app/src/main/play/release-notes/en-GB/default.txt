@@ -1,3 +1,4 @@
-- Save a recipe from a video: Pantry Pal reads the ingredients and steps written on screen.
-- In TikTok tap Share > Save video, then share that video to Pantry Pal, or use Saved recipes > Add from video.
-- Spoken words aren't picked up.
+Recipes from videos:
+- Claude now looks at pictures from across the video, so it can work out a recipe even when the ingredients are never said or written.
+- Amounts it has to guess are marked as estimated. Check them against the video.
+- You see what was read before anything is sent.
